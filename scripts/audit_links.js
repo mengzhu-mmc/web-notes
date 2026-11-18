@@ -8,7 +8,9 @@
  *   node scripts/audit_links.js --json   # 输出 JSON，便于接入 CI
  *
  * 设计要点：
- * - 跳过围栏代码块与行内代码，避免把 webpack 正则、剩余参数 `...args` 误判为链接。
+ * - 跳过围栏代码块与行内代码，避免把 webpack 正则、剩余参数 `...args` 误判为链接；
+ *   围栏识别前先归一化 CRLF（2026-11-14 修复：CRLF 文件的围栏此前完全不被识别，
+ *   25 处误报全部源于此）。
  * - 校验相对链接时忽略 #锚点，仅判断文件/目录是否存在。
  * - 额外报告课程导入残留的纯数字双链（如 [[4849]]），这类链接在 Obsidian 中永远点不开。
  */
@@ -36,7 +38,10 @@ function walk(dir, acc = []) {
  * 围栏用 3 个以上反引号，结束围栏长度需不小于开始围栏（笔记里有嵌套三反引号的 ````js 块）。
  */
 function maskCode(text) {
-  const lines = text.split("\n");
+  // 先归一化行尾（\r\n 与孤立 \r）：Windows 编辑过的文件是 \r\n，而 (.*)$ 不吃 \r
+  // （\r 属于行终止符，. 不匹配、无 /m 的 $ 也不匹配其前位置），
+  // 不归一化会导致这些文件的围栏整体失明、围栏内代码被当正文扫出假链接
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
   let fence = null; // { char, len }
   const masked = lines.map((line) => {
     const m = line.match(/^\s*(`{3,}|~{3,})(.*)$/);
@@ -59,8 +64,24 @@ function maskCode(text) {
   return masked.join("\n").replace(/`[^`\n]*`/g, (m) => " ".repeat(m.length));
 }
 
-function lineOf(text, index) {
-  return text.slice(0, index).split("\n").length;
+// 行号查询：预计算每行起始偏移后二分查找。
+// 旧实现 lineOf(text, index) 每个链接命中都 slice+split 全文一遍，O(n²)；
+// 文件量翻倍后会成为扫描瓶颈
+function makeLineLookup(text) {
+  const starts = [0];
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === "\n") starts.push(i + 1);
+  }
+  return (index) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (starts[mid] <= index) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
 }
 
 const files = walk(ROOT);
@@ -81,6 +102,7 @@ for (const f of files) {
 for (const file of markdowns) {
   const raw = fs.readFileSync(file, "utf8");
   const text = maskCode(raw);
+  const lineNo = makeLineLookup(text);
   const rel = path.relative(ROOT, file);
 
   // Markdown 相对链接：[text](target)。
@@ -108,12 +130,12 @@ for (const file of markdowns) {
     if (!fs.existsSync(resolved)) {
       brokenLinks.push({
         file: rel,
-        line: lineOf(text, m.index),
+        line: lineNo(m.index),
         target: m[2],
       });
     } else if (/\s/.test(target)) {
       // 文件存在但路径含未编码空格：Obsidian 能跳转，GitHub 会断
-      spaceLinks.push({ file: rel, line: lineOf(text, m.index), target: m[2] });
+      spaceLinks.push({ file: rel, line: lineNo(m.index), target: m[2] });
     }
   }
 
@@ -130,7 +152,7 @@ for (const file of markdowns) {
 
     brokenWiki.push({
       file: rel,
-      line: lineOf(text, m.index),
+      line: lineNo(m.index),
       target: `[[${name}]]`,
       kind: classifyWiki(name),
     });
@@ -157,6 +179,8 @@ if (asJson) {
       2,
     ),
   );
+  // JSON 模式供 CI 消费：有断链必须非零退出，否则 CI 永远绿灯
+  process.exit(brokenLinks.length + spaceLinks.length > 0 ? 1 : 0);
 } else {
   const nav = brokenWiki.filter((b) => b.kind === "navigation");
   const noise = brokenWiki.length - nav.length;
@@ -180,8 +204,10 @@ if (asJson) {
 
   console.log(`\n已忽略 ${noise} 条非导航双链（代码字面量、外部文档引用标注）`);
 
-  const hardErrors = brokenLinks.length + spaceLinks.length;
-  const total = hardErrors + nav.length;
+  // 硬错误只含确定失效的相对链接（与用法注释一致）；未编码空格路径"文件存在
+  // 但 GitHub 会断"，计入默认模式的总数，但不算 --hard 的阻断范围
+  const hardErrors = brokenLinks.length;
+  const total = hardErrors + spaceLinks.length + nav.length;
   console.log(total === 0 ? "\n全部链接可达。" : `\n合计 ${total} 处待修复。`);
   if (hardOnly && nav.length > 0) {
     console.log(

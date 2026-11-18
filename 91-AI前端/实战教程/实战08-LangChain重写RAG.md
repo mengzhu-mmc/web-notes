@@ -1,7 +1,8 @@
 # 实战08 · 用 LangChain.js 重写 RAG（与实战03 对照）· 选修
 
 > 目标：把 [实战03](./实战03-RAG知识库问答.md) 手写的 RAG 用 **LangChain.js 1.x** 重做一遍。不是重复劳动——同一目标两套实现摆在一起，框架抽象的等价物一目了然；同时给出结论：它在你 React + Node 主线里的真实定位（选修）。
-> 更新时间：2026-10-30 ｜ 前置：**实战03 必做**（本篇处处对照它）、实战04（工具概念）
+> 更新时间：2026-11-06 ｜ 前置：**实战03 必做**（本篇处处对照它）、实战04（工具概念）
+> 本篇的细节拓展（与实战03 的差异读法、LCEL 链内检索的深入理解）集中在 [实战08-拓展内容](./实战08-拓展内容.md)，正文只保留动手主线。
 
 ## 同一个 RAG，五道工序两套实现
 
@@ -18,8 +19,11 @@
 ## Step 0：安装与 v1.0 包地图
 
 ```bash
-npm i langchain @langchain/openai @langchain/textsplitters @langchain/classic zod
+npm i langchain@1 @langchain/openai@1 @langchain/textsplitters@1 @langchain/classic@1 zod
 ```
+
+> [!NOTE]
+> 环境变量：原样复用实战03 那套 `.env`（`OPENAI_*` 聊天三件套 + `EMBED_*` Embedding 三件套都在本篇用到）。`import 'dotenv/config'` 加载方式同实战01，不再赘述。
 
 **LangChain.js 1.0（2025-10 发布）是断代式重构**，装包前先看懂包地图，否则会被旧教程的 import 路径搞糊涂：
 
@@ -31,7 +35,8 @@ npm i langchain @langchain/openai @langchain/textsplitters @langchain/classic zo
 | `@langchain/textsplitters` | 各种文本切分器 |
 | `@langchain/classic` | 1.0 前的"经典组件"新家：`MemoryVectorStore` 等 |
 
-> ⚠️ 已知坑：1.0.0 刚发布时有全新安装即报错的 bug（[issue #9230](https://github.com/langchain-ai/langchainjs/issues/9230)），装最新 1.x（写作时 1.6.0）即可。
+> [!WARNING]
+> 1.0.0 刚发布时有全新安装即报错的 bug（[issue #9230](https://github.com/langchain-ai/langchainjs/issues/9230)），装最新 1.x（写作时 1.6.0）即可。
 
 生态也拆成了三件套：**LangChain**（Agent/组件）、**LangGraph**（有状态编排）、**LangSmith**（可观测平台）——本篇只用第一个。
 
@@ -41,7 +46,7 @@ npm i langchain @langchain/openai @langchain/textsplitters @langchain/classic zo
 
 ```ts
 // scripts/lc-build-index.ts
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { Document } from '@langchain/core/documents'
 import { RecursiveCharacterTextSplitter } from '@langchain/textsplitters'
@@ -75,18 +80,46 @@ const embeddings = new OpenAIEmbeddings({
 })
 
 export async function buildStore(dir: string) {
-  const chunks = await splitter.splitDocuments(loadDocs(dir))
+  // ★ 目录不存在直接给可读错误——否则读者只会看到「0 个文件」或一屏 ENOENT 堆栈一脸懵
+  if (!existsSync(dir)) {
+    throw new Error(`语料目录不存在：${dir}（用环境变量 NOTES_DIR 指向你的 Markdown 笔记目录；相对路径基于启动命令所在目录解析）`)
+  }
+  // ★ 补 heading：官方 splitter 不感知 Markdown 结构，而引用卡片（sources 事件）需要它——
+  //   按切片顺序扫描，切片内出现标题行就更新「当前标题」，否则沿用上一个切片的（同实战03 的思路）；
+  //   换文件必须重置 current，否则上一份文件的末节标题会污染下一份无标题文件的首块
+  let current = '（顶部）'
+  let lastFile = ''
+  const chunks = (await splitter.splitDocuments(loadDocs(dir))).map((doc) => {
+    if (doc.metadata.source !== lastFile) { lastFile = String(doc.metadata.source); current = '（顶部）' }
+    current = doc.pageContent.match(/^#{1,6} (.+)$/m)?.[1].trim() ?? current
+    return new Document({ pageContent: doc.pageContent, metadata: { ...doc.metadata, heading: current } })
+  })
   const store = new MemoryVectorStore(embeddings)   // 内部自己调 embeddings，不用手写批量请求
   await store.addDocuments(chunks)
   return store
 }
 ```
 
-**和实战03 的差异读法**：
+**全篇文件树**（本篇会被 [实战12](./实战12-Eval质量评估.md) 和 [实战14](./实战14-LangGraph编排.md) 复用，import 统一走 `server/lc-rag.ts` 这个出口）：
 
-- 切片粒度从"按标题切段再定长切"降级为"纯递归字符切"——LangChain 的 `RecursiveCharacterTextSplitter` 按段落→句子→字符逐级回退断开，够用；实战03 的「标题拼进切片文本」这个优化 LangChain 默认不做（可以用 `splitDocuments` 前手动给 `pageContent` 拼标题，或换 `MarkdownTextSplitter`，两者可叠加——**框架给了地基，你的领域优化照样要自己做**）。
-- Python 版的 `MarkdownHeaderTextSplitter`（按标题层级切）在 **JS 包里没有**，别照 Python 教程 import。
-- `MemoryVectorStore` 在内存里，重启即失——生产对应物是把这一步换成 `PGVectorStore`/`LanceDB` 等类，**换一个 import 和构造参数，后续代码全部不变**：这就是向量库接口抽象的价值，实战03 里你要自己写适配层。
+```text
+scripts/
+└── lc-build-index.ts   # Step 1：loadDocs / splitter / buildStore
+server/
+├── lc-retrieve.ts      # Step 2：retrieveWithFallback（含阈值拒答）
+├── lc-rag.ts           # Step 3：llm / ragChain / formatContext + 复用出口（见 NOTE）
+└── index.ts            # /api/ask（Step 3）
+```
+
+> [!NOTE]
+> `server/lc-rag.ts` 末尾加两行 re-export，`buildStore` / `retrieveWithFallback` 就能从这里 import——12/14 不用记住函数各自定义在哪个文件：
+>
+> ```ts
+> export { buildStore } from '../scripts/lc-build-index'
+> export { retrieveWithFallback } from './lc-retrieve'
+> ```
+
+**和实战03 的差异读法**（三条：切片粒度、JS 没有 MarkdownHeaderTextSplitter、向量库接口抽象的价值）→ 见 [实战08-拓展内容](./实战08-拓展内容.md)。
 
 ## Step 2：检索——含阈值拒答
 
@@ -102,6 +135,7 @@ export async function retrieveWithFallback(store: MemoryVectorStore, question: s
   return good.map(([doc, score]) => ({
     content: doc.pageContent,
     source: doc.metadata.source,
+    heading: doc.metadata.heading,   // buildStore 的补 heading 步骤写入；引用卡片 [n] 来源展示用
     score,
   }))
 }
@@ -142,8 +176,10 @@ export function formatContext(hits: Awaited<ReturnType<typeof retrieveWithFallba
 **LCEL 的核心收益是 `.stream()` 统一**：任何 LCEL 管道、任何模型，都返回 `AsyncIterable`，接入实战01 的 SSE 只需换迭代对象：
 
 ```ts
-// server/index.ts —— /api/ask 的 LangChain 版（SSE 头/心跳同实战01）
-const store = await buildStore('../web-notes')
+// server/index.ts —— /api/ask 的 LangChain 版（writeSSEHeader 复用实战01；SSE 头/心跳同实战01）
+// 注意：每次启动都重新 Embedding（花钱 + 慢）——练习：把实战03 的 index.json 落盘思路搬过来，
+// Document[] 序列化复用，仅在语料变更时重建
+const store = await buildStore(process.env.NOTES_DIR ?? '../web-notes')   // NOTES_DIR 优先：ai-chart 里并没有 ../web-notes，指向你自己的笔记目录
 
 app.post('/api/ask', async (req, res) => {
   const { question } = req.body
@@ -151,54 +187,37 @@ app.post('/api/ask', async (req, res) => {
 
   const hits = await retrieveWithFallback(store, question)
   if (!hits) {
+    // 空召回也要走完整协议（对照实战03）：sources: [] 清掉上一轮的引用卡片；done 带全文——
+    // 01 协议约定 done.content 供前端校验，只发 delta 就断流会让前端停在「生成中」
+    res.write(`data: ${JSON.stringify({ type: 'sources', sources: [] })}\n\n`)
     res.write(`data: ${JSON.stringify({ type: 'delta', content: '知识库中没有找到相关内容，换个问法试试？' })}\n\n`)
+    res.write(`data: ${JSON.stringify({ type: 'done', content: '知识库中没有找到相关内容，换个问法试试？' })}\n\n`)
     return res.end()
   }
   res.write(`data: ${JSON.stringify({
     type: 'sources',
-    sources: hits.map((h, i) => ({ no: i + 1, file: h.source })),
+    sources: hits.map((h, i) => ({ no: i + 1, file: h.source, heading: h.heading })),   // 形状对齐实战01 的 Source 类型（no/file/heading）
   })}\n\n`)
 
   // LCEL 管道自带流式：chunk 就是字符串增量，直接喂实战01 的协议
+  let full = ''
   for await (const chunk of await ragChain.stream({
     context: formatContext(hits),
     question,
   })) {
+    full += chunk
     res.write(`data: ${JSON.stringify({ type: 'delta', content: chunk })}\n\n`)
   }
-  res.write(`data: ${JSON.stringify({ type: 'done', content: '' })}\n\n`)
+  res.write(`data: ${JSON.stringify({ type: 'done', content: full })}\n\n`)   // 01 协议约定 done.content 是全文，供前端校验
   res.end()
 })
 ```
 
 对照：实战03 的 `streamToSSE` 手写了「请求模型 → 遍历 chunk → 写 SSE」三步，LCEL 把前两步抽象掉了；SSE 那一层（协议、心跳、断连）依然自己负责——**框架抽象到模型边界为止，网络层从来不是它的业务**。
 
-## 深入理解：更地道的 LCEL——检索装进链里
+## 深入理解：更地道的 LCEL——检索装进链里（已移至拓展内容）
 
-Step 3 的写法是"链外检索"（先查好 context 再进链），更好调试。LCEL 的地道写法是把检索**装进链内**，用 `RunnableParallel` 让两个分支并行求值：
-
-```ts
-import { RunnableParallel } from '@langchain/core/runnables'
-
-const retriever = store.asRetriever()
-
-const ragChain = RunnableParallel.from({
-  // 分支一：从输入里取出问题 → 检索 → 格式化
-  context: (input: { question: string }) =>
-    retriever.invoke(input.question).then((docs) => formatContext(docs)),
-  // 分支二：原样透传
-  question: (input: { question: string }) => input.question,
-}).pipe(prompt).pipe(llm).pipe(new StringOutputParser())
-
-// 整条链一个调用，检索、拼 prompt、生成全部包含在内：
-for await (const chunk of await ragChain.stream({ question })) { /* ... */ }
-```
-
-三个值得品的点：
-
-1. **一切皆 Runnable**：普通函数传给 `.pipe()`/`RunnableParallel.from()` 会被自动包装成 `RunnableLambda`——所以检索 lambda 能和无缝链进管道，还能参与统一的 `.stream()`/`.batch()`。
-2. **"并行"在这里是结构性的**：question 透传分支瞬时完成，真正的价值是**检索成为管道的一个可观测节点**——接 LangSmith 后 trace 里能看到检索步骤的耗时和参数。这就是实战07 里 fan-out 的框架版：`Promise.all` 换成了声明式组合子。
-3. **两种写法的分工**：链外检索适合调试期（可以单独跑 `retrieveWithFallback` 看召回质量）；链内检索适合定型后（一个调用、全链可观测、换向量库只动一个变量）。
+Step 3 的写法是"链外检索"，更好调试；地道的写法是用 `RunnableParallel` 把检索**装进链内**——完整代码、Runnable/RunnableLambda 机制、"链外 vs 链内"分工，以及 **`asRetriever()` 丢失阈值拒答语义**的注意点，收进了 [实战08-拓展内容](./实战08-拓展内容.md)。
 
 ## Step 4：v1.0 主路——把 RAG 变成 Agent 工具
 
@@ -208,6 +227,7 @@ for await (const chunk of await ragChain.stream({ question })) { /* ... */ }
 // server/lc-agent.ts
 import { createAgent, tool } from 'langchain'
 import { z } from 'zod'
+// llm 来自 server/lc-rag.ts 的定义；store 来自 Step 1 的 buildStore 结果（与 /api/ask 共用同一实例）
 
 const searchNotes = tool(
   async ({ keyword }) => {
@@ -250,7 +270,7 @@ console.log(result.messages.at(-1).content)
 | --- | --- | --- | --- |
 | 流式 UI 抽象 | 全手写 | ⭐ 最强（useChat/UIMessage） | 弱（偏后端管道） |
 | RAG 组件 | 全手写 | 半（embed 有，向量库无） | ⭐ 最全（加载器/切分器/向量库全家桶） |
-| Agent | 全手写 | 强（maxSteps + 工具状态） | 强（createAgent + LangGraph 可扩展到有状态编排） |
+| Agent | 全手写 | 强（stopWhen 步数上限 + 工具状态） | 强（createAgent + LangGraph 可扩展到有状态编排） |
 | 可观测性 | 自建日志 | 无内置 | ⭐ LangSmith 一键接入 |
 | 与 React 生态 | — | ⭐ 同源（Vercel） | 无关 |
 | 换模型/换向量库成本 | 改多处 | 换 provider 封装 | ⭐ 换构造参数 |
@@ -278,8 +298,10 @@ console.log(result.messages.at(-1).content)
 1. 把本篇的 store 换成 `LanceDB`（`@lancedb/lancedb`），验证"只换构造参数，检索代码零改动"。
 2. 给 `createAgent` 版加一个需审批的写工具（参考实战04 `requireApproval`），体会 LangChain 没有内置审批挂起——你得在工具 execute 里自己 `await` 一个 Promise（LangGraph 的 `interrupt` 是正式解法）。
 3. 接入 LangSmith（两个环境变量），跑几轮问答后看 trace 面板里每步的 token 和延迟。
-4. 把 Step 3 的 ragChain 重写成深入理解的 `RunnableParallel` 链内检索版，验证 `.stream()` 行为一致，并在 LangSmith trace 里找到检索节点。
+4. 把 Step 3 的 ragChain 重写成拓展内容的 `RunnableParallel` 链内检索版，验证 `.stream()` 行为一致，并在 LangSmith trace 里找到检索节点。
+
+> 本篇练习的分步指导（思路 / 骨架代码 / 验收点 / 坑）见 [延伸练习指导/实战08-练习指导](./延伸练习指导/实战08-练习指导.md)。
 
 ## 下一步
 
-→ 本系列到这里收官。方向池里还剩两个可开篇的：**Web AI 端侧推理**（Transformers.js）和 **MCP Server 开发**（实战04 延伸练习 5 的展开）。做完 1-8 篇，[AI 前端工程师知识地图](../AI前端工程师指南.md) 的主干 + 全栈 AI 选修方向就都有了实现级支撑。
+→ 第二系列开篇：[实战09 · AI 图表生成：Generative UI](./实战09-AI图表生成GenerativeUI.md)——用受控 schema + 流式渲染把「AI 输出」升级为「AI 输出即界面」（09 Generative UI → 10 MCP → 11 语音多模态 → 12 Eval）；第三系列（13-16）再进工程深水区（端侧 AI、LangGraph 编排、上下文记忆、注入防御）。做完 1-8 篇，[AI 前端工程师知识地图](../AI前端工程师指南.md) 的主干 + 全栈 AI 选修方向就都有了实现级支撑。

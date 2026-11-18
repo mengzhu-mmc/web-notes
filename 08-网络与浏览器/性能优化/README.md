@@ -6,7 +6,7 @@
 
 ### 指标与度量
 
-- [Web Vitals：INP 指标详解](./Web%20Vitals与INP指标详解.md) — INP 定义、三段拆解、5 种测量方法与优化手段
+- [Web Vitals：INP 指标详解](./Web%20Vitals与INP指标详解.md) — INP 定义、三段拆解、测量方法（含 attribution 归因构建）、Lighthouse 测不了 INP 的口径
 - [Performance API 全解](./Performance-API全解.md) — Navigation / Resource / Element / User Timing、LoAF、采集上报实战
 
 ### 检测与排查
@@ -18,7 +18,9 @@
 
 - [前端性能优化全景](./前端性能优化全景.md) — 网络/渲染/JS/构建分层优化总览与白屏专题
 - [资源加载优先级与预取策略](./资源加载优先级与预取策略.md) — 浏览器默认优先级、fetchpriority、preload、Speculation Rules、modulepreload、Early Hints
-- [大量 DOM 节点优化方案](./大量DOM节点优化方案.md) — 虚拟列表、DocumentFragment、rAF 节流
+- [Speculation Rules 预渲染与 Early Hints](./SpeculationRules预渲染与EarlyHints.md) — 导航级 prefetch/prerender、103 抢跑、与 Server Push 的兴替、埋点双计数坑
+- [大量 DOM 节点优化方案](./大量DOM节点优化方案.md) — 虚拟列表（含动态高度）、content-visibility 零 JS 方案、DocumentFragment、rAF 节流
+- [第三方脚本性能治理](./第三方脚本性能治理.md) — 3P 成本模型、LoAF 按域归因、facade 延迟加载、Tag Manager / Partytown 的边界
 
 ## 🔗 相关模块
 

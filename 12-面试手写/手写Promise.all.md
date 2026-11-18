@@ -1,6 +1,7 @@
 # 手写 Promise 完整实现
 
 > 面试高频：Promise 核心原理 + all / race / allSettled / any 完整手写
+> 配套：[手写Promise并发控制](./手写Promise并发控制.md)（limitConcurrency 池——"几个一起跑"）、[Promise.try与withResolvers](../02-JavaScript/05-异步编程/Promise.try与withResolvers.md)（ES2024/2025 新入口）
 
 ---
 
@@ -237,6 +238,9 @@ function withTimeout(promise, ms) {
 }
 ```
 
+> [!NOTE]
+> race 的"短跑"秘密：Promise 天然只 settle 一次，第一个决议后，后续 `then(resolve, reject)` 回调全部被自动忽略——所以这里不用写任何计数器。超时竞速的坑：上面 `withTimeout` 在任务失败时也会走 reject（语义正确），但若想要"超时才报错、任务失败另有处理"，应让超时分支 resolve 哨兵值（如 `Symbol.timeout`）再由调用方区分，否则正常业务错误和超时会混在一个 catch 里。
+
 ---
 
 ## 三、Promise.allSettled — 全部决议（ES2020）
@@ -340,3 +344,16 @@ Promise.myAny = function (promises) {
 - 需要**知道每个结果**（如批量操作，部分失败也 OK）→ `Promise.allSettled`
 - 需要**最快的那个**（如多个备用接口，竞速）→ `Promise.race`
 - 需要**任意成功**（如多 CDN 切换，哪个好用哪个）→ `Promise.any`
+
+---
+
+## 六、变体追问（面试加分层）
+
+**Q：不用计数器/索引能实现 all 吗？**
+可以：先 `Promise.allSettled` 跑完，再检查有没有 `rejected` 有则 `reject`。语义正确，但**放弃了 fail-fast**——其余任务仍会跑完才结束。答出思路 + 主动指出这个差异，比死记实现更加分。
+
+**Q：传入的不是 Promise 而是 thenable？**
+每个实现里第一层 `Promise.resolve(item)` 已经处理：对带 `then` 方法的对象会做"采用"（adoption，见第零节 `resolvePromise`），等它 settle 再继续。这也是不能直接 `item.then()` 的原因——普通值没有 `then` 方法会直接 TypeError。
+
+**Q：怎么中断 all / 并发任务？**
+Promise 协议里没有 cancel。标准做法是配 `AbortController`：把 `signal` 传进每个任务，"中断"实际是任务自己以 `AbortError` reject，聚合层照常走失败分支。批量任务的中断与并发数收缩，见 [手写Promise并发控制](./手写Promise并发控制.md) 的取消扩展节。

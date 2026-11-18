@@ -1,7 +1,8 @@
 # 实战02 · 用 AI SDK 重构聊天与工具调用
 
 > 目标：用 [Vercel AI SDK](https://ai-sdk.dev)（v5）把 [实战01](./实战01-手写流式聊天应用.md) 的功能重做一遍，并加上实战01 没做到的：**工具调用**和**生成式 UI**。做完你能分清"哪些问题框架解决了、哪些还得自己来"，技术选型时心里有底。
-> 更新时间：2026-10-30 ｜ 前置：完成实战01
+> 更新时间：2026-11-06 ｜ 前置：完成实战01
+> 本篇的原理深挖（线协议逐帧拆解、tool part 四态、自定义 Transport）集中在 [实战02-拓展内容](./实战02-拓展内容.md)，正文只保留动手主线。
 
 ## 为什么值得学 AI SDK
 
@@ -13,7 +14,7 @@
 | 自定义 SSE 事件协议 + `readSSE` 解析 | UIMessage Stream 协议（内置） |
 | 手写 `AbortController` 停止 | `stop()` |
 | 手写 retry（截断历史重发） | `regenerate()` |
-| Function Calling 循环 | `tools` + `maxSteps`（自动多步） |
+| Function Calling 循环 | `tools` + `stopWhen: stepCountIs(n)`（自动多步；v4 的 `maxSteps` 已移除） |
 | 工具结果渲染成组件 | message `parts` 直接渲染 React 组件 |
 
 代价：引入一层抽象，出问题时必须能看懂它吐出的流。**所以先做实战01 再做本篇**。
@@ -21,8 +22,13 @@
 安装（v5 大版本，API 与 v4 差异见文末坑表）：
 
 ```bash
-npm i ai @ai-sdk/react @ai-sdk/openai-compatible zod
+# ★ 大版本必须锁死：ai 不锁会装到最新大版本（实测 ai@7 已发布），其 API 与本文的 v5 写法不保证兼容；
+#   @ai-sdk/react@2、@ai-sdk/openai-compatible@1 是与 ai@5 同期发布的配套大版本
+npm i ai@5 @ai-sdk/react@2 @ai-sdk/openai-compatible@1 zod
 ```
+
+> [!NOTE]
+> 环境变量：Next.js 项目约定写在**项目根目录** `.env.local`（格式同实战01 的 `.env`，一行一个 `KEY=value`）。区别于 Express 项目的一点：Next.js **自动加载** `.env.local`，不需要 dotenv，也不用 import。变量名沿用实战01 的三个（`OPENAI_BASE_URL` / `OPENAI_API_KEY` / `MODEL`）。`.gitignore` 已被 create-next-app 预置好排除规则，无需手动加。
 
 ## Step 1：最小可用版（30 行跑通）
 
@@ -91,16 +97,18 @@ export default function Chat() {
 
 场景：用户问「北京今天适合穿什么」，模型自己不知道天气，但可以调用你提供的 `getWeather` 工具。
 
-**后端**：定义工具 + `maxSteps`（模型调完工具还能继续推理，循环由 SDK 驱动——实战04 会手写这个循环）：
+**后端**：定义工具 + `stopWhen`（模型调完工具还能继续推理，循环由 SDK 驱动——实战04 会手写这个循环）：
 
 ```ts
-import { streamText, convertToModelMessages, tool } from 'ai'
+import { streamText, convertToModelMessages, tool, stepCountIs } from 'ai'
 import { z } from 'zod'
 
 const result = streamText({
   model: provider(process.env.MODEL!),
   messages: convertToModelMessages(messages),
-  maxSteps: 5,   // 工具调用→结果→再推理，最多 5 步，防失控
+  stopWhen: stepCountIs(5),   // 工具调用→结果→再推理，最多 5 步，防失控
+                              // ★ v5 默认 stopWhen 是 stepCountIs(1)：不配它，工具调完一轮就停；
+                              //   v4 的 maxSteps 在 v5 已移除，照旧教程写不报错但循环不生效
 
   tools: {
     getWeather: tool({
@@ -128,7 +136,7 @@ const result = streamText({
 
 ## Step 3：前端渲染工具过程（生成式 UI 入门）
 
-工具调用时消息 parts 里会出现 `tool-input-available`（拿到参数）/ `tool-output-available`（拿到结果）。**直接渲染成组件**，而不是让模型把天气写成一段文字：
+工具调用会折叠成消息里的一个 tool part：静态工具的 `part.type` 是 **`tool-` + 工具名**（如 `tool-getWeather`），调用进度在 **`part.state`** 字段上（`input-streaming` → `input-available` → `output-available` / `output-error`）。**直接渲染成组件**，而不是让模型把天气写成一段文字：
 
 ```tsx
 function MessageParts({ message }: { message: UIMessage }) {
@@ -139,17 +147,19 @@ function MessageParts({ message }: { message: UIMessage }) {
           case 'text':
             return <p key={i}>{part.text}</p>
 
-          case 'tool-input-available':
-          case 'tool-output-available':
-            if (part.toolName === 'getWeather') {
-              // 有 output 就是结果，没有就是"调用中"的 loading 态
-              const output =
-                part.type === 'tool-output-available' ? part.output : undefined
-              return output
-                ? <WeatherCard key={i} {...output} />
-                : <div key={i}>正在查询天气…</div>
+          // part.type = "tool-" + 工具名；四态在 part.state 上（不是流帧的 tool-input-available）
+          case 'tool-getWeather':
+            switch (part.state) {
+              case 'input-streaming':
+              case 'input-available':
+                return <div key={i}>正在查询天气…</div>   // 调用中
+              case 'output-available':
+                return <WeatherCard key={i} {...(part.output as { temp: number; condition: string })} />
+              case 'output-error':
+                return <div key={i}>查询失败：{part.errorText}</div>
+              default:
+                return null // approval-* 等审批相关态，本教程的工具用不到
             }
-            return null
 
           default:
             return null // file / data-* 等 part 先忽略
@@ -168,46 +178,9 @@ const WeatherCard = ({ temp, condition }: { temp: number; condition: string }) =
 
 这就是**生成式 UI**：模型决定"这里该出现一张卡片"，组件长什么样由你掌控。用户看到的是结构化信息而不是一段话，这是 AI 产品体验的分水岭。
 
-## 深入理解：拆开 useChat 的黑盒
+## 深入理解：拆开 useChat 的黑盒（已移至拓展内容）
 
-### ① UIMessage Stream 线协议：`message.parts` 是帧折叠出来的
-
-打开 DevTools 看 `/api/chat` 的响应体，你看到的不是普通 SSE 文本流，而是一个**标准化的事件词典**（节选主要帧，字段以实际抓包为准）：
-
-```
-data: {"type":"start","messageId":"msg_1"}
-data: {"type":"start-step"}
-data: {"type":"tool-input-start","toolCallId":"call_1","toolName":"getWeather"}
-data: {"type":"tool-input-delta","toolCallId":"call_1","inputTextDelta":"{\"ci"}
-data: {"type":"tool-input-delta","toolCallId":"call_1","inputTextDelta":"ty\":\"北京\"}"}
-data: {"type":"tool-input-available","toolCallId":"call_1","input":{"city":"北京"}}
-data: {"type":"tool-output-available","toolCallId":"call_1","output":{"temp":12,"condition":"晴"}}
-data: {"type":"finish-step"}
-data: {"type":"text-start","id":"txt-0"}          ← 第二步：模型拿到工具结果继续推理
-data: {"type":"text-delta","id":"txt-0","delta":"北京今天晴，12°C。"}
-data: {"type":"text-end","id":"txt-0"}
-data: {"type":"finish"}
-```
-
-发现没有——这和实战01 你手写的 `{type:'delta'...}` 协议是**同一个思路**：SDK 没有发明新传输（还是 SSE 的 `data:` 行），只是把事件词典标准化了。渲染时 `message.parts` 就是这些帧在前端折叠出来的结果；`finish-step` / `start-step` 的交替对应 `maxSteps` 的每一轮循环（实战04 手写的那套）。
-
-**为什么要懂这个**：UI 显示异常时（卡片不出现、文本重复），第一调试动作是看网络面板的原始帧，确认是"流的问题"还是"渲染的问题"。
-
-### ② tool part 的四态状态机
-
-一次工具调用在消息里会依次经历四个状态，你的自定义卡片**每一态都要有 UI**：
-
-```
-tool-input-start ──▶ input-streaming      参数生成中：显示"正在准备查询"
-        │ 参数收齐
-        ▼
-     input-available        execute 执行中：显示骨架卡
-        │ execute 返回 / 抛错
-        ▼
-output-available（渲染结果卡）  /  output-error（渲染错误 + 重试入口）
-```
-
-Step 3 的示例只处理了 `input-available`（loading）和 `output-available`（结果）两态；`output-error` 是 `execute` 里 throw 的落点（延伸练习 2 会遇到），`input-streaming` 期间参数还不完整——想展示"正在生成参数"的实时预览，就要消费 `tool-input-delta` 帧。
+`useChat` 的**线协议逐帧拆解**（`tool-input-available` 这些帧长什么样、和实战01 手写协议的对应关系）与 **tool part 四态状态机**（每态该渲染什么 UI）收进了 [实战02-拓展内容](./实战02-拓展内容.md)——调试"卡片不出现 / 文本重复"时，第一站就是那里。
 
 ## Step 4：自定义数据——服务端主动推 UI 建议
 
@@ -232,7 +205,7 @@ return createUIMessageStreamResponse({ stream })
 ```
 
 ```tsx
-// 前端：part.type 就是 data-suggestions
+// 前端渲染分支节选（套回 useChat 的 parts.map switch）：part.type 就是 data-suggestions
 case 'data-suggestions':
   return (
     <div key={i}>
@@ -251,9 +224,11 @@ case 'data-suggestions':
 const { messages, sendMessage, status, stop, error, regenerate, setMessages } =
   useChat({
     transport: new DefaultChatTransport({ api: '/api/chat' }),
-    onFinish: (message) => {
+    onFinish: ({ message, isAbort }) => {
       // 每条消息完成时持久化（存 localStorage / 调后端接口）
-      saveToHistory(message)
+      // ★ v5 的 onFinish 收的是 options 对象（{ message, messages, isAbort, isError, … }），
+      //   按旧教程写成 (message) => 会把整个对象存进历史
+      if (!isAbort) saveToHistory(message)
     },
   })
 
@@ -284,52 +259,28 @@ AI SDK 文档默认 Next.js，但 `toUIMessageStreamResponse()` 返回标准 `Re
 import { Readable } from 'node:stream'
 
 app.post('/api/chat', async (req, res) => {
-  const result = streamText({ /* 同上 */ })
+  const abort = new AbortController()
+  req.on('close', () => abort.abort())   // 用户断开就中止上游——实战01 的结论在这同样成立，不传会继续烧 token
+  const result = streamText({ /* 同上，记得传 abortSignal: abort.signal */ })
   const uiStream = result.toUIMessageStream()
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',
+    'X-Accel-Buffering': 'no',           // nginx 缓冲是流式杀手（实战01 生产化清单里的结论照搬）
   })
+  res.flushHeaders()                     // 实战01 同款：立刻把响应头发出去，前端第一时间建立读流
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), 15_000)   // SSE 注释行，防 15s+ 无数据被代理掐断（AI SDK 的解析器自动忽略非 data: 行）
+  res.on('close', () => clearInterval(heartbeat))                        // 流结束/断开清掉，别攒定时器
   Readable.fromWeb(uiStream as any).pipe(res) // Web ReadableStream → Node 流
 })
 ```
 
 Vite 端不用改，`useChat` 走的还是 `/api/chat`。SSE 经手 Node Stream 的原理见 `07-Node/Node.js-Stream流与中间件机制.md`。
 
-## 深入理解：自定义 Transport——把 useChat 接到任何后端
+## 自定义 Transport（已移至拓展内容）
 
-`useChat` 默认用 `DefaultChatTransport`（POST 标准格式到 `api` 地址、读 UIMessage 流）。如果后端不是这个协议呢？比如直接对接指南 §9 里的 Dify/Coze 平台。Transport 接口就是为此准备的：
-
-```ts
-import type { ChatTransport, UIMessageChunk } from 'ai'
-
-class DifyTransport implements ChatTransport {
-  async sendMessages({ messages, abortSignal }: any): Promise<ReadableStream<UIMessageChunk>> {
-    const upstream = await fetch('https://api.dify.ai/v1/chat-messages', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${DIFY_KEY}` },
-      body: JSON.stringify({ query: lastUserText(messages), response_mode: 'streaming' }),
-      signal: abortSignal,                              // useChat 的 stop() 直接透传
-    })
-    // 把 Dify 的 SSE 事件逐条翻译成 UIMessageChunk：
-    // {event:'message', answer:'xx'} → enqueue({type:'text-delta', delta:'xx'})
-    // {event:'message_end'}          → enqueue({type:'finish'})
-    return transformToUIMessageStream(upstream.body!)
-  }
-}
-
-const { messages, sendMessage } = useChat({ transport: new DifyTransport() })
-```
-
-**两条路线怎么选**：
-
-| 路线 | 做法 | 适用 |
-| --- | --- | --- |
-| 后端转换（推荐） | 后端把第三方 API 翻译成 UIMessage 流，前端用默认 Transport | 生产主流——密钥不出后端，协议变更只改一处 |
-| 前端自定义 Transport | 浏览器直连平台，Transport 里翻译 | 无后端的内部工具、纯静态站点 |
-
-实战01-04 的架构（Node 代理层）本质上就是"后端转换"路线的手写版——所以这个 Transport 深度集成对你来说是"可选糖"，不是必经之路。接口的具体形状以 `ai` 包的 `ChatTransport` 类型为准，版本间会微调。
+把 `useChat` 接到 Dify/Coze 等第三方平台：**后端转换**（推荐，密钥不出后端）与**前端自定义 Transport** 两条路线的实现骨架与选型表 → [实战02-拓展内容](./实战02-拓展内容.md)。
 
 ## v4 → v5 迁移坑表
 
@@ -339,17 +290,17 @@ const { messages, sendMessage } = useChat({ transport: new DifyTransport() })
 | --- | --- |
 | `const { input, handleSubmit, isLoading } = useChat()` | `sendMessage` / `status === 'streaming'`（input 自己管理） |
 | `result.toDataStreamResponse()` | `result.toUIMessageStreamResponse()` |
-| `message.content` | `message.parts`（content 仅文本场景保留） |
+| `message.content` | `message.parts`（UIMessage 已无 `content` 字段；取纯文本用 `parts.filter(p => p.type === 'text')`） |
 | `streamText({ messages })` 直接传前端消息 | 先 `convertToModelMessages()` |
-| `maxToolRoundtrips` | `maxSteps` |
+| `maxToolRoundtrips` / `maxSteps` | `stopWhen: stepCountIs(n)` |
 
 ## 常见坑
 
 | 症状 | 原因 | 解法 |
 | --- | --- | --- |
-| `tool-input-available` 报 TS 类型是 never | 没有把该工具声明到 `useChat` 的泛型/chat 实例上 | `useChat<{'get-weather': WeatherData}>()` 或用 `dynamic-tool` 兜底渲染 |
+| 工具卡片不渲染 / switch 不命中 | part.type 是 `tool-工具名`（如 `tool-getWeather`），四态在 `part.state` 上，不是流帧名 `tool-input-available` | 按 `part.type === 'tool-getWeather'` + `part.state` 分支（Step 3） |
 | 工具永不被调用 | `description` 太模糊 / 问题里没体现需要外部数据 | description 写清"什么时候用"；问题明确提"今天" |
-| 自定义卡片停在 loading 不更新 | 只渲染了 input-available 一态 | 按四态状态机全量处理（深入理解②） |
+| 自定义卡片停在 loading 不更新 | 只渲染了 input-available 一态 | 按四态状态机全量处理（拓展内容②） |
 | 模型调了不存在的工具 | 网上抄的旧 API，v4 的 `functions` 写法 | 用 v5 `tools` + `tool()` |
 | 流式在本地好好的，部署后变一次性 | 部署平台缓冲（同实战01） | 无服务器函数需开启流式返回（Vercel 默认支持）；检查代理 |
 | zod 报版不兼容 | AI SDK v5 对 zod 大版本有要求 | 按官方文档装匹配的 zod 版本 |
@@ -359,7 +310,9 @@ const { messages, sendMessage } = useChat({ transport: new DifyTransport() })
 1. 加第二个工具 `searchNotes`（传入关键词，返回假数据），观察模型如何在两个工具间选择。
 2. 把 `getWeather` 的 `execute` 换成真实 API（如 wttr.in），处理请求失败——在 `execute` 里 throw，观察前端 part 变成 `output-error` 的过程。
 3. 用 `streamObject` 生成结构化 JSON（表单预填场景），对比手写「JSON 解析 + 失败重试」的差异。
-4. 用 `curl -N` 或 DevTools 看一次带工具调用的原始响应流，对照深入理解①数一数完整帧序列，验证四态状态机的先后顺序。
+4. 用 `curl -N` 或 DevTools 看一次带工具调用的原始响应流，对照拓展内容①数一数完整帧序列，验证四态状态机的先后顺序。
+
+> 本篇练习的分步指导（思路 / 骨架代码 / 验收点 / 坑）见 [延伸练习指导/实战02-练习指导](./延伸练习指导/实战02-练习指导.md)。
 
 ## 下一步
 

@@ -7,6 +7,11 @@
 # 忽略本地简历 PDF 避免隐私泄露和仓库膨胀
 *.pdf
 
+# 环境变量与密钥（防止 API key 被提交，如 ai-chart/server/.env）
+.env
+.env.*
+!.env.example
+
 # 依赖与临时文件
 node_modules/
 .DS_Store

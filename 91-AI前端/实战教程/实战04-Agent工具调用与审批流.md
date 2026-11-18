@@ -1,11 +1,12 @@
 # 实战04 · Agent 工具调用与审批流（手写 loop + HITL）
 
-> 目标：不用框架手写一个完整 Agent——多步工具调用循环、步骤可视化、**写操作人工审批**。做完你将理解实战02 里 `maxSteps` 背后发生的一切，以及为什么"AI 建议、人来决策"必须落到协议层而不是口头约定。
-> 更新时间：2026-10-30 ｜ 前置：实战01（SSE 多路复用）、实战03（复用其向量索引做检索工具）
+> 目标：不用框架手写一个完整 Agent——多步工具调用循环、步骤可视化、**写操作人工审批**。做完你将理解实战02 里 `stopWhen` 背后发生的一切，以及为什么"AI 建议、人来决策"必须落到协议层而不是口头约定。
+> 更新时间：2026-11-06 ｜ 前置：实战01（SSE 多路复用）、实战02（工具调用与 `stopWhen` 对照）、实战03（复用其向量索引做检索工具）
+> 本篇的原理深挖（流式 tool_calls 增量拼接、上下文压缩）集中在 [实战04-拓展内容](./实战04-拓展内容.md)，正文只保留动手主线。
 
 ## Agent 到底"循环"了什么
 
-实战02 里 `maxSteps: 5` 一行配置，展开来就是这个循环：
+实战02 里 `stopWhen: stepCountIs(5)` 一行配置，展开来就是这个循环：
 
 ```
 用户任务
@@ -26,6 +27,7 @@
 ```ts
 // shared/agent-events.ts
 export type AgentEvent =
+  | { type: 'session'; sessionId: string }                      // 通知前端记下会话 id
   | { type: 'step-start'; step: number }                        // 开始第 n 轮思考
   | { type: 'tool-call'; callId: string; toolName: string; input: unknown }
   | { type: 'tool-result'; callId: string; ok: boolean; output: unknown }
@@ -46,6 +48,7 @@ export type AgentEvent =
 // server/tools.ts
 import { z } from 'zod'
 import { search } from './vector-store' // 实战03 的检索函数
+// embed 与 chunks 同样来自实战03：embed 是 scripts/embed.ts 的导出，chunks 是加载 index.json 的数组
 
 interface ToolDef {
   description: string                    // 给模型看：什么时候用
@@ -97,6 +100,7 @@ export const registry: Record<string, ToolDef> = {
 const todos: { title: string; createdAt: number }[] = []
 ```
 
+> [!NOTE]
 > 双份定义（schema + validate）看起来冗余，这正是裸协议的真实成本——AI SDK 的 `tool({ inputSchema: z.object({...}) })` 帮你把 zod 自动转成 JSON Schema，两边就合一份了。手写一遍才知道框架在省什么。
 
 ## Step 2：工具执行器——错误是结果，不是异常
@@ -116,21 +120,28 @@ export async function runTool(name: string, rawArgs: string): Promise<ToolResult
   const parsed = def.validate.safeParse(args)
   if (!parsed.success) return { ok: false, output: `参数校验失败：${parsed.error.message}` }
 
+  let timer: ReturnType<typeof setTimeout> | undefined
   try {
+    // 注意：Promise.race 超时后不会取消已开始的 execute，只是不再等它；
+    // 长任务工具应支持 AbortSignal，在超时 rejects 时自行中止
     const output = await Promise.race([
       def.execute(parsed.data),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('工具超时')), def.timeoutMs ?? 10_000)),
+      new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('工具超时')), def.timeoutMs ?? 10_000) }),
     ])
     // 工具结果会进上下文：截断大对象，防止撑爆窗口
     return { ok: true, output: truncateForContext(output) }
   } catch (e: any) {
     return { ok: false, output: `执行失败：${e.message}` }
+  } finally {
+    // ★ finally 清定时器：不清的话每次工具调用都留一个 10s 悬挂句柄，长会话缓慢累积
+    clearTimeout(timer)
   }
 }
 
+// 统一返回 string：回填 messages / 写日志的调用方拿到的类型可预期，不用再判 string | object
 const truncateForContext = (o: unknown) => {
   const s = typeof o === 'string' ? o : JSON.stringify(o)
-  return s.length > 2000 ? s.slice(0, 2000) + '…(已截断)' : o
+  return s.length > 2000 ? s.slice(0, 2000) + '…(已截断)' : s
 }
 ```
 
@@ -209,53 +220,9 @@ const safeParse = (s: string) => { try { return JSON.parse(s) } catch { return s
 
 简化说明：最终回答这里用非流式整段发出（`text-delta` 只发一次）。生产上通常**只对"无工具调用的那一步"开启 `stream: true`**——判断分支在循环里加一个即可，流式细节实战01 已覆盖。
 
-## 深入理解：Agent 的两个工程深水区
+## 深入理解：Agent 的两个工程深水区（已移至拓展内容）
 
-### ① 流式 tool_calls：参数是一段一段到达的
-
-正文用非流式拿完整 `arguments` 是教学简化。生产开流式后，`tool_calls` 的结构和你想的不一样——**同一个调用的 arguments 按 `index` 分多个 chunk 到达**：
-
-```ts
-const stream = await client.chat.completions.create({ model, messages, tools, stream: true })
-
-const pending = new Map<number, { name: string; args: string }>()
-for await (const chunk of stream) {
-  const delta = chunk.choices[0]?.delta
-  for (const tc of delta?.tool_calls ?? []) {
-    const slot = pending.get(tc.index) ?? { name: '', args: '' }
-    if (tc.function?.name) slot.name += tc.function.name
-    if (tc.function?.arguments) slot.args += tc.function.arguments  // 增量拼接！
-    pending.set(tc.index, slot)
-  }
-  if (chunk.choices[0]?.finish_reason === 'tool_calls') {
-    // 到这里才收齐，可以 JSON.parse 了
-  }
-}
-```
-
-不知道增量结构的人会拿第一个 chunk 的半截 JSON 去 `parse` 然后 crash。这和实战01 的文本 delta 是同构的——**模型侧一切流式输出（文本、参数）都是增量拼接**。流式参数的 UI 价值：在 `execute` 前就能给用户展示"正在调用 getWeather（参数生成中：北京…）"，Agent 透明度上一个台阶。
-
-### ② 上下文压缩：老步骤的结果不该原样背着
-
-`MAX_STEPS = 8`，每步 tool result 全量进上下文——检索类工具一次返回 2000 字，8 步后上下文里一半是早期工具的原文。后果是双重的：**成本线性膨胀**，且模型的注意力被早期大段输出稀释（它们对当前推理大多已无用）。
-
-`truncateForContext` 只解决"单条太大"；摘要化解决"条数太多"：
-
-```ts
-function compactHistory(messages: any[], keepRecent = 2): any[] {
-  // 找出所有 tool 角色（除最近 keepRecent 条），规则化压缩：
-  const toolIdx = messages.map((m, i) => (m.role === 'tool' ? i : -1)).filter((i) => i >= 0)
-  const oldIdx = new Set(toolIdx.slice(0, -keepRecent))
-  return messages.map((m, i) => {
-    if (!oldIdx.has(i)) return m
-    return { ...m, content: `（已压缩）${String(m.content).slice(0, 100)}…` }
-  })
-}
-
-// 每轮循环开头调用：session.messages = compactHistory(session.messages)
-```
-
-**取舍**：压得太狠模型会"忘记"早期依据，引用和推理出现幻觉。所以压缩规则要保留关键结论和来源信息（`（已压缩）`前缀 + 首行），重要决策场景宁可用便宜模型做摘要也不用粗暴截断。
+**① 流式 tool_calls**——生产开流式后，同一个调用的 arguments 按 `index` 分多个 chunk 到达，收齐才能 `JSON.parse`（含增量拼接实现）；**② 上下文压缩**——老步骤的 tool result 用 `compactHistory` 规则化摘要化，防成本膨胀与注意力稀释。完整讲解收进了 [实战04-拓展内容](./实战04-拓展内容.md)。
 
 ## Step 4：两个 HTTP 端点——启动与恢复
 
@@ -263,10 +230,28 @@ function compactHistory(messages: any[], keepRecent = 2): any[] {
 // server/index.ts（节选，SSE 头/心跳复用实战01）
 const sessions = new Map<string, Session>() // 演示用内存；生产放 Redis（可恢复、多实例共享）
 
+// pipeAgent：runAgentLoop 与 SSE 之间的胶水——事件逐条写成 data: 帧，
+// 带上实战01 的心跳与断连中断。Step 4 两个端点都靠它驱动循环
+async function pipeAgent(session: Session, res: express.Response, req: express.Request) {
+  const abort = new AbortController()
+  req.on('close', () => abort.abort())                       // 用户断开 → 停止拉取模型
+  const heartbeat = setInterval(() => res.write(': ping\n\n'), 15_000)
+  try {
+    await runAgentLoop(session, (e) => res.write(`data: ${JSON.stringify(e)}\n\n`), abort.signal)
+  } catch (e: any) {
+    if (e?.name !== 'AbortError') {
+      res.write(`data: ${JSON.stringify({ type: 'error', message: e?.message ?? '循环异常' })}\n\n`)
+    }
+  } finally {
+    clearInterval(heartbeat)
+    res.end() // paused / done / error 都在这里收流；审批恢复时由 approve 端点开新流
+  }
+}
+
 // ① 启动任务
 app.post('/api/agent/run', async (req, res) => {
   const { message } = req.body
-  const sessionId = crypto.randomUUID()
+  const sessionId = crypto.randomUUID() // Node ≥19 全局可用，无需 import
 
   const session: Session = {
     messages: [
@@ -290,18 +275,26 @@ app.post('/api/agent/approve', async (req, res) => {
   const call = session.pendingCall
   session.pendingCall = undefined
 
+  // ★ 头必须在任何 res.write 之前——先写 body 会把响应头隐式定成 200 且丢掉
+  //   text/event-stream，浏览器/nginx 就不再按 SSE 处理了
+  writeSSEHeader(res)
+
   if (approved) {
     const result = await runTool(call.function.name, call.function.arguments)
     session.messages.push({ role: 'tool', tool_call_id: call.id, content: JSON.stringify(result.output) })
+    // 补发 tool-result 事件：这一步发生在两条 SSE 流之间，不发的话前端时间线会永远停在"…执行中"
+    res.write(`data: ${JSON.stringify({ type: 'tool-result', callId: call.id, ok: result.ok, output: result.output })}\n\n`)
     // 注意：tool 消息必须在新的 assistant 消息之前补齐，顺序不能乱
   } else {
     // 关键：拒绝也要回填 tool result！
     // OpenAI 兼容接口规定：assistant 的 tool_calls 必须逐个对应 tool 消息，
     // 缺了直接 400 报错，整个会话就废了
     session.messages.push({ role: 'tool', tool_call_id: call.id, content: '用户拒绝了该操作。请向用户说明并询问如何调整方案。' })
+    // ★ 拒绝分支也要广播 tool-result：前端 reducer 靠它把 pending 置 false，
+    //   不发的话审批横幅永远挂在屏幕上
+    res.write(`data: ${JSON.stringify({ type: 'tool-result', callId: call.id, ok: false, output: '用户拒绝了该操作' })}\n\n`)
   }
 
-  writeSSEHeader(res)
   pipeAgent(session, res, req) // 恢复循环
 })
 ```
@@ -319,7 +312,8 @@ interface StepItem {
   callId?: string
   toolName?: string
   input?: unknown
-  output?: unknown
+  output?: unknown    // tool/approval 项：工具结果，结构不定（对象/数组/字符串都有）
+  text?: string       // text 项专用：最终回答的累加缓冲——与 output 分开，unknown 无法直接拼接
   ok?: boolean
   pending?: boolean   // 审批待处理
 }
@@ -329,11 +323,18 @@ function reducer(items: StepItem[], e: AgentEvent): StepItem[] {
     case 'tool-call':
       return [...items, { kind: 'tool', callId: e.callId, toolName: e.toolName, input: e.input }]
     case 'tool-result':
-      return items.map((it) => it.callId === e.callId ? { ...it, output: e.output, ok: e.ok } : it)
+      // pending:false 一并落定——approval 项与 tool 项共用 callId，横幅靠它消失
+      return items.map((it) => it.callId === e.callId ? { ...it, output: e.output, ok: e.ok, pending: false } : it)
     case 'approval-required':
       return [...items, { kind: 'approval', callId: e.callId, toolName: e.toolName, input: e.input, pending: true }]
-    case 'text-delta':
-      return [...items, { kind: 'text', output: e.content }]
+    case 'text-delta': {
+      // 追加到最后一段文本，而不是每帧新建一条——否则几百个 delta = 几百个气泡
+      // 累加进 text 字段（string）：output 是 unknown，unknown + string 编译都过不了
+      const last = items[items.length - 1]
+      return last?.kind === 'text'
+        ? [...items.slice(0, -1), { ...last, text: last.text + e.content }]
+        : [...items, { kind: 'text', text: e.content }]
+    }
     default:
       return items
   }
@@ -391,8 +392,8 @@ function ToolCard({ item }: { item: StepItem }) {
 | 拒绝审批后接口 400 | tool_calls 没有对应 tool 消息 | 拒绝也回填 tool result（Step 4） |
 | 模型反复调用同一个工具 | 工具报错信息不可读 / 结果没进上下文 | 错误信息写"人话"；确认 tool 消息 push 顺序 |
 | 模型编造工具名或参数 | 裸协议下模型偶尔幻觉 | 注册表兜底 + zod 校验，错误回给模型自愈 |
-| 流式模式拿半截 arguments 去 parse | 不认识 tool_calls 增量结构 | 按 index 累积，finish 后再解析（深入理解①） |
-| 上下文越来越长、越来越贵 | 每步工具结果全量累积 | 结果截断 + 摘要化压缩（深入理解②） |
+| 流式模式拿半截 arguments 去 parse | 不认识 tool_calls 增量结构 | 按 index 累积，finish 后再解析（拓展内容①） |
+| 上下文越来越长、越来越贵 | 每步工具结果全量累积 | 结果截断 + 摘要化压缩（拓展内容②） |
 | 重启服务后会话全丢 | sessions 放内存 | 挂到 Redis/DB，sessionId 无状态恢复 |
 | 两个 tool_calls 只执行了第一个就挂起 | 挂起时循环 break，另一半调用没执行 | 恢复时先补齐剩余 tool_calls 的结果（本教程单工具场景已规避，多工具并发要注意） |
 | 前端时间线顺序错乱 | SSE 事件乱序处理 | 严格按事件流 reducer 折叠，不按 callId 排序 |
@@ -404,7 +405,9 @@ function ToolCard({ item }: { item: StepItem }) {
 3. 审计日志：每次 tool-call / approval / approve 落一行 JSON 日志（who/when/what/result）。
 4. 幂等键：`add_todo` 支持 `clientToken` 参数，重复提交返回同一结果。
 5. 把工具注册表拆成独立进程（stdio MCP server），用 `@modelcontextprotocol/sdk` 重写——你会发现自己写的 registry/tools/execute 和 MCP 三原语一一对应。
-6. 把主循环改成全流式：按深入理解①拼接 tool_calls 参数，前端同步展示"参数生成中"的实时预览。
+6. 把主循环改成全流式：按拓展内容①拼接 tool_calls 参数，前端同步展示"参数生成中"的实时预览。
+
+> 本篇练习的分步指导（思路 / 骨架代码 / 验收点 / 坑）见 [延伸练习指导/实战04-练习指导](./延伸练习指导/实战04-练习指导.md)。
 
 ## 本篇小结
 

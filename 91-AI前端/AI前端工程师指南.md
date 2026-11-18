@@ -1,6 +1,7 @@
 # AI 前端工程师知识地图
 
-> 目标读者：有 2-3 年经验的前端工程师，想转型/升级为 AI 前端工程师更新时间：2026-03-31
+> 目标读者：有 2-3 年经验的前端工程师，想转型/升级为 AI 前端工程师
+> 更新时间：2026-11-07（配套实战教程 16 篇已完结，技能树已对齐实战 01-16）
 
 ---
 
@@ -24,15 +25,18 @@
 
 #### 主流模型怎么选（前端视角）
 
-| 模型 | 优势 | 缺点 | 前端场景推荐 |
+> [!NOTE]
+> 模型换代极快（本节早期版本写的 GPT-4o / Claude 3.5 Sonnet / Gemini 1.5 Pro 已是 2024 年的上一代），**具体型号名不用背，也背不住**——记能力档位和选型逻辑，当前旗舰以各平台价格页为准。实战教程一律走 OpenAI 兼容接口 + `MODEL` 环境变量，换模型只改 `.env` 一行。
+
+| 模型（按能力档位） | 优势 | 缺点 | 前端场景推荐 |
 | --- | --- | --- | --- |
-| GPT-4o | 综合能力强，支持视觉 | 贵，访问需要翻墙 | 通用、视觉理解 |
-| Claude 3.5 Sonnet | 代码能力强，长文档处理好 | 同上 | 代码生成、长文本处理 |
-| Gemini 1.5 Pro | 超长上下文（100万 token） | 偶尔不稳定 | 超长文档、多模态 |
-| DeepSeek V3/R1 | 国内可直接调，推理能力强，便宜 | 上下文较短 | 国内项目首选 |
+| OpenAI 旗舰档（GPT 系列最新代） | 综合能力强，生态最大，支持视觉 | 贵，国内访问受限 | 通用、视觉理解 |
+| Anthropic Claude（Sonnet / Opus 档） | 代码能力强，长文档处理好 | 同上 | 代码生成、长文本处理 |
+| Google Gemini（Pro 档） | 超长上下文（百万 token 级） | 偶尔不稳定 | 超长文档、多模态 |
+| DeepSeek（V3/R1 及后续代） | 国内可直接调，推理能力强，便宜 | 上下文相对较短 | 国内项目首选 |
 | 通义千问 / 文心 | 中文理解好，阿里/百度生态 | 英文略弱 | 中文场景 |
 
-**怎么选**：优先看你的用户在哪、你的服务器在哪。国内 B 端项目优先 DeepSeek；有出海需求或对接 OpenAI 生态用 GPT-4o；代码相关任务 Claude 很稳。
+**怎么选**：优先看你的用户在哪、你的服务器在哪。国内 B 端项目优先 DeepSeek；有出海需求或对接 OpenAI 生态用其旗舰档；代码相关任务 Claude 很稳。
 
 #### 提示词工程（Prompt Engineering）基础
 
@@ -566,7 +570,7 @@ AI 写具体函数很厉害，但以下场景要自己主导：
 **Hugging Face 出品**，把 Python 的 transformers 库搬到了浏览器。
 
 ```ts
-import { pipeline } from "@xenova/transformers";
+import { pipeline } from "@huggingface/transformers";   // v3 起的包名；老教程的 @xenova/transformers 是 2.x 旧包
 
 // 浏览器端情感分析（模型自动下载并缓存）
 const classifier = await pipeline("sentiment-analysis");
@@ -581,7 +585,7 @@ const result = await classifier("I love this product!");
 - **图片分类**：本地判断图片内容（不上传服务器）
 - **嵌入计算**：本地生成 Embedding
 
-**学到什么程度**：会用 `@xenova/transformers` 跑常见任务，理解模型加载和缓存机制即可。
+**学到什么程度**：会用 `@huggingface/transformers`（v3，含 WebGPU 支持；`@xenova/transformers` 是 2.x 旧包名）跑常见任务，理解模型加载和缓存机制即可。仓库内实战见 [实战13](./实战教程/实战13-端侧AI浏览器内RAG.md)。
 
 ---
 
@@ -704,17 +708,17 @@ const response = await fetch("https://api.dify.ai/v1/chat-messages", {
 | --- | --- | --- |
 | OpenAI Docs | platform.openai.com/docs | API 参考，必读 |
 | Anthropic Docs | docs.anthropic.com | Claude API + Prompt 指南 |
-| Vercel AI SDK | sdk.vercel.ai | 前端 AI 工具库，强烈推荐 |
+| Vercel AI SDK | ai-sdk.dev/docs | 前端 AI 工具库，强烈推荐 |
 | Transformers.js | huggingface.co/docs/transformers.js | 浏览器端 AI |
-| LangChain.js | js.langchain.com | Agent/RAG 框架 |
+| LangChain.js | docs.langchain.com/oss/javascript/langchain/overview | Agent/RAG 框架 |
 
 #### 必看的 GitHub 项目
 
 - **[vercel/ai](https://github.com/vercel/ai)**：Vercel AI SDK，前端接入 AI 的最佳实践
 - **[openai/openai-node](https://github.com/openai/openai-node)**：官方 Node.js SDK
-- **[lobehub/lobe-chat](https://github.com/lobehub/lobe-chat)**：开源 ChatGPT 客户端，学 Chat UI 最好的参考
+- **[lobehub/lobehub](https://github.com/lobehub/lobehub)**：开源 ChatGPT 客户端（原 lobe-chat 已迁移至此名），学 Chat UI 最好的参考
 - **[mckaywrigley/chatbot-ui](https://github.com/mckaywrigley/chatbot-ui)**：简洁的 AI 对话 UI 实现
-- **[xenova/transformers.js](https://github.com/xenova/transformers.js)**：浏览器端 AI
+- **[huggingface/transformers.js](https://github.com/huggingface/transformers.js)**：浏览器端 AI（v3 起从 xenova/transformers.js 迁移至此名）
 
 #### 课程 / 教程
 
@@ -741,23 +745,35 @@ AI 前端工程师技能树
 │
 ├── 基础层（必须）
 │   ├── LLM 核心概念（token、上下文、temperature）
-│   ├── API 调用（OpenAI 兼容接口）
-│   └── 流式输出（SSE / ReadableStream）
+│   ├── API 调用（OpenAI 兼容接口 + .env）
+│   ├── 流式输出（SSE / ReadableStream / 中断与心跳）
+│   └── AI SDK 框架（useChat / streamText / 工具调用 / stopWhen）
 │
 ├── 产品层（核心竞争力）
-│   ├── Chat UI 组件（流式渲染、Markdown）
-│   ├── RAG 接入
-│   └── Function Calling / Agent
+│   ├── Chat UI 组件（流式渲染、Markdown、partial JSON 生成式渲染）
+│   ├── RAG 接入（切片、向量检索、引用溯源、拒答；手写版与 LangChain 版）
+│   ├── Function Calling / Agent（手写 loop + 审批 HITL → LangGraph 图编排 + checkpointer）
+│   ├── Generative UI（schema 约束：AI 出数据、组件出像素）
+│   ├── MCP 工具标准化（动态发现、注解审批）
+│   └── 语音多模态（ASR/TTS、回声消除、打断）
+│
+├── 工程层（可上线、可回归）
+│   ├── 容错降级与弱网（双超时、降级链、离线队列、续写重试）
+│   ├── Eval（mock 单测、recall@k / MRR、LLM-as-judge、CI 门禁）
+│   ├── 上下文工程（预算表、摘要压缩、长期记忆、prompt caching）
+│   └── Prompt injection 防御（信任边界、数据围栏、双模型隔离、注入回归）
 │
 ├── 工具层（效率倍增）
 │   ├── Cursor / Copilot
 │   └── Dify / Coze 工作流
 │
 └── 前沿层（差异化）
-    ├── Web AI（Transformers.js）
-    ├── MCP 协议
+    ├── Web AI（Transformers.js v3、WebGPU、端侧 RAG）
+    ├── 推理链 UI（思考流展示、逻辑链编排与单步重试）
     └── AI UX 设计
 ```
+
+> 各项的实现级实战：基础层→实战01/02；产品层→实战03/04/05/08/09/10/11 与 14；工程层→实战06/12/15/16；前沿层→实战07/13。
 
 ---
 

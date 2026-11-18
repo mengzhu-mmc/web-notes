@@ -48,8 +48,12 @@ document.querySelector("ul").appendChild(fragment); // 只触发 1 次重排
 
 ```js
 // 比循环 appendChild 性能更好（字符串拼接后一次赋值）
-const items = data.map((d) => `<li>${d.name}</li>`).join("");
+// ⚠️ 模板串里插值的内容必须先转义——d.name 来自用户输入时，
+// 直接拼 HTML 是 XSS 注入口（<img onerror=...> 之类会真的执行）
+const esc = (s) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const items = data.map((d) => `<li>${esc(d.name)}</li>`).join("");
 document.querySelector("ul").innerHTML = items;
+// 内容是纯文本时，先 createElement + textContent 再进 Fragment 则天然免疫
 ```
 
 ### 3. 虚拟 DOM（Virtual DOM）
@@ -157,6 +161,30 @@ container.addEventListener("scroll", () => render(container.scrollTop));
 - Vue：`vue-virtual-scroller`
 - 原生：`@tanstack/virtual-core`
 
+**动态高度**：上面手写版假设每项固定 50px；真实数据里行高往往不定（文本换行）。做法是渲染后**测量**实际高度回填缓存、用估算值兜底（TanStack Virtual 的 dynamic/estimateSize 模式），滚动条会随测量结果微调——这是手写方案与成熟库差距最大的地方。
+
+---
+
+## 三点五、`content-visibility: auto` —— 零 JS 的屏外渲染跳过
+
+虚拟列表解决"DOM 太多"，但更常见的情况是 **DOM 数量还行、只是屏外的部分在白白消耗渲染**（长文章、评论区、信息流）。CSS 给了一个声明式答案：
+
+```css
+.comment {
+  /* 浏览器跳过不在视口内的条目的渲染工作（布局/绘制），
+     滚近时才真正渲染——相当于浏览器原生的"按需渲染" */
+  content-visibility: auto;
+  /* 配套：预设一个占位尺寸，让滚动条高度稳定。
+     值格式 = height width（height 值在前），此处 0 500px 表示高度估 500px */
+  contain-intrinsic-size: 0 500px;
+}
+```
+
+- **原理**：`content-visibility: auto` 隐式给元素上了 `contain: layout style paint`（containment，把元素的内部布局/绘制与页面其余部分隔离）——屏外元素直接跳过渲染，滚入视口才"点亮"；`contain-intrinsic-size` 用估算高度撑住滚动条，避免渲染前后高度跳变
+- **与虚拟列表的分工**：DOM 仍全部存在（内存不省），省的是**渲染工作量**——适合内容流页面（几百到几千条）；上万行的表格/聊天记录仍要虚拟列表（连 DOM 都不建）
+- **与 `display: none` 的区别**：`display: none` 不渲染也不参与布局且拿不到内容（图片不加载、无障碍树消失）；`content-visibility: auto` 的内容**对无障碍和查找是可见的**，只是跳过渲染成本
+- 成本提示：滚入瞬间才渲染会产生短暂的首帧开销（配合预估尺寸缓解）；Chrome/Edge/Firefox/Safari 118+ 已支持（最新覆盖以 caniuse 为准）
+
 ---
 
 ## 四、requestAnimationFrame 节流 DOM 操作
@@ -232,10 +260,31 @@ elements.forEach((el, i) => {
 
 ---
 
+## 面试高频考点 🎯
+
+### Q1：虚拟列表的原理？为什么能解决万级数据渲染？
+
+只渲染**视口内**的 DOM（上下各留几条 buffer），用总高度占位元素撑住滚动条、`translateY` 对齐偏移，滚动时按 `scrollTop` 算出应渲染的起止索引替换内容。DOM 数量从 N 条恒定为"可视区 + buffer"十几条——滚动、交互、内存全部稳定。
+
+### Q2：DocumentFragment 为什么快？
+
+Fragment 是游离于文档树外的容器：往它里面 append 不触发重排（因为它不参与布局）；整块插入文档时才发生**一次**布局计算。省掉的是"每次 appendChild 都可能强制同步布局"的开销，而不是省掉 DOM 创建本身。
+
+### Q3：`content-visibility: auto` 和 `v-show` / `display: none` 的区别？
+
+`display: none` 的元素不渲染、不参与布局、从无障碍树消失；`content-visibility: auto` 的元素**保留完整可访问性**（屏幕阅读器/页内查找可达），只是浏览器跳过屏外内容的渲染计算——省的是渲染成本，不是内存，也不改变语义。
+
+### Q4：大量 DOM 时你会怎么排优先级？
+
+先测（Performance 面板看时间花在 Layout/Paint 还是 JS）；**能用 CSS 声明式解决的先用 `content-visibility: auto`（零 JS 成本）**；DOM/渲染都减不动且行数上万再上虚拟列表；最后配读写分离、rAF 节流、事件委托这类通用手段。顺序反了（一上来就手写虚拟列表）是典型的过度工程。
+
+---
+
 ## 相关笔记
 
 - [前端性能优化全景](./前端性能优化全景.md)
 - [页面渲染流程与优化](../浏览器原理/渲染/页面渲染流程与优化.md)
+- [CSS 性能优化属性](../../01-HTML-CSS/01-底层渲染与机制/CSS性能优化属性.md) — contain / content-visibility 详解
+- [Web Vitals：INP 指标详解](./Web%20Vitals与INP指标详解.md) — 大 DOM 对 INP 呈现延迟的影响
 - [浏览器回流和重绘](../浏览器原理/渲染/浏览器回流和重绘.html)
 
-​

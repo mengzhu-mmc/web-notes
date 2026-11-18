@@ -183,5 +183,5 @@ function processItems<T>(items: T[]): T extends string ? string[] : number[] {
 
 - [TypeScript 基础到进阶](./TypeScript基础到进阶.md)
 - [TypeScript 编译配置与工程实践](./TypeScript编译配置与工程实践.md)
-- [SolidJS 2 Beta 新特性](../05-React/SolidJS2-Beta新特性.md) — 同期前端框架动态
+- [SolidJS 2 Beta 新特性](../06-框架与跨端/SolidJS2-Beta新特性.md) — 同期前端框架动态（2026-11 从 05-React 迁入 06）
 - 前端工具链演进：Vite / esbuild / Turbopack / TS Go（待补专题）

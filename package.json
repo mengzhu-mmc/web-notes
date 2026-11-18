@@ -5,14 +5,16 @@
   "main": "index.js",
   "scripts": {
     "test": "npm run audit:hard",
-    "prepare": "husky install",
+    "prepare": "husky",
     "format": "prettier --write \"**/*.{md,json,js,ts,tsx,yml,yaml}\"",
     "format:md": "prettier --write \"**/*.md\"",
     "check:format": "prettier --check \"**/*.{md,json,js,ts,tsx,yml,yaml}\"",
-    "audit:thin": "python3 scripts/audit_notes_quality.py",
+    "audit:thin": "node scripts/audit_notes_quality.mjs",
     "audit:hard": "node scripts/audit_links.js --hard",
     "audit:links": "node scripts/audit_links.js",
-    "audit": "npm run audit:links && npm run audit:thin"
+    "audit:code": "node scripts/check_tutorial_code.mjs",
+    "audit:stale": "node scripts/check_stale_refs.mjs",
+    "audit": "npm run audit:links && npm run audit:thin && npm run audit:code && npm run audit:stale"
   },
   "repository": {
     "type": "git",
@@ -29,7 +31,8 @@
   "devDependencies": {
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
-    "prettier": "^3.8.3"
+    "prettier": "^3.8.3",
+    "typescript": "^5.9.3"
   },
   "lint-staged": {
     "*.{md,json,js,ts,tsx,yml,yaml}": "prettier --write"

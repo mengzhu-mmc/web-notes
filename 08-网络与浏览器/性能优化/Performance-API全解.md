@@ -301,14 +301,16 @@ const dcl2 = nav.domContentLoadedEventEnd;
 | `navigate` | 普通导航（点链接、输地址、表单提交） | 正常上报，这是首屏指标的主样本 |
 | `reload` | 刷新（F5 / `location.reload()`） | 单独打标，缓存状态与首次访问差异大 |
 | `back_forward` | 通过历史记录前进/后退恢复 | 极可能命中缓存，耗时不可与 navigate 混算 |
-| `prerender` | 页面被预渲染（Speculation Rules 等） | **必须用 `activationStart` 校正**，否则指标会偏小到失真 |
+
+> ⚠️ 预渲染**不会**让 `type` 变成 `prerender`。Chrome 文档明确说明 `PerformanceNavigationTiming.type` 不使用 `prerender` 值——枚举只有 `navigate` / `reload` / `back_forward`。判断"这次导航是预渲染激活的"要用 **`activationStart > 0`**（见 3.5），否则会把预渲染页当成普通冷启动统计。
 
 ```js
 const nav = performance.getEntriesByType("navigation")[0];
 report({ navType: nav.type, redirectCount: nav.redirectCount });
 
-// 只把 navigate 作为"冷启动首屏"的统计口径
-if (nav.type === "navigate") reportColdStart(nav);
+// 只把「非预渲染的 navigate」作为"冷启动首屏"的统计口径
+const isPrerenderActivation = (nav?.activationStart ?? 0) > 0;
+if (nav.type === "navigate" && !isPrerenderActivation) reportColdStart(nav);
 ```
 
 ### 3.5 activationStart：预渲染场景的时间校正
@@ -1221,7 +1223,7 @@ function send(url, payload) {
 }
 ```
 
-### 9.3 bfcache 恢复与重复上报
+### 9.3 bfcache：恢复上报与准入条件
 
 从 bfcache 恢复的页面**没有重新导航**：time origin 不变、`navigation` 条目还是老的、已上报的 LCP/FCP 不会重来。如果不处理，会出现两类问题：
 
@@ -1272,6 +1274,30 @@ function onBFCacheRestore(restoreTime, extra) {
 ```
 
 > 💡 `web-vitals` 库已经内置处理：bfcache 恢复后它会重新采集 LCP/FCP/CLS/INP，并给出**新的 `metric.id`**（同一 metric 的 id 变了就代表新会话），同时 `metric.navigationType` 会变成 `'back-forward-cache'`。手写采集器很难做到同样完备，生产环境建议用库 + 自定义补充。
+
+**页面为什么进不了 bfcache？**（命中率低通常不是采集问题，而是资格问题）
+
+开发期用 DevTools → Application → Back/forward cache → Test 直接看；线上用 `notRestoredReasons`（Chrome 123 起逐步上线）：
+
+```js
+const nav = performance.getEntriesByType("navigation")[0];
+
+if (nav?.type === "back_forward" && nav.notRestoredReasons) {
+  // ⚠️ 该字段为 null 既可能是"成功恢复"，也可能是"没有阻断原因"，不能拿来判断是否命中
+  // 判断命中仍然只能用 pageshow 的 event.persisted
+  console.log(nav.notRestoredReasons);
+  // { url, reasons: [{ reason: "unload-listener" }], children: [...] }
+}
+```
+
+| 高频 reason | 含义 | 修复方向 |
+| --- | --- | --- |
+| `unload-listener` | 页面或 iframe 注册了 `unload` | 改用 `pagehide`（`unload` 本身也在被逐步废弃） |
+| `response-cache-control-no-store` | 响应带 `Cache-Control: no-store` | 只对真正含敏感数据的页面使用；普通页面用 `no-cache` / `max-age=0` |
+| `websocket` / `broadcastchannel` / `indexeddb-connection` | 导航瞬间仍有活跃连接或事务 | 在 `pagehide` 里关闭，`pageshow` 恢复时重连 |
+| `related-active-contents` | opener / popup 仍持有引用 | 解除引用，外链加 `rel="noopener"` |
+
+> 📌 2025 年的规则变化：Chrome 自 2025-03/04 起**允许安全条件下的 `no-store` 页面进入 bfcache**（Cookie/授权变化会驱逐；保留上限 3 分钟而非 10 分钟；含 WebSocket / WebRTC / WebTransport，或子资源返回 `no-store` 时仍会被挡）。但 Firefox / Safari 规则不同，所以既不要把 `no-store` 当成通用的"禁用 bfcache"开关，也不要把旧资料里的"`no-store` 必然禁用 bfcache"当成现状。
 
 ### 9.4 采样策略
 
