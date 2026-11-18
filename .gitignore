@@ -28,3 +28,6 @@ node_modules/
 .obsidian/plugins/*/styles.css
 
 .obsidian/plugins/
+
+# AI 原理实验的临时编译目录（运行结束自动清理）
+91-AI前端/配套实验/.generated-*/
