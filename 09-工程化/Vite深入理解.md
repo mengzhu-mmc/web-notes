@@ -1,433 +1,121 @@
-# Vite 深入理解
+# Vite深入理解
 
----
+从模块图理解 Vite，才能把“启动快、热更新快”转成可定位的问题。本篇合并原《Vite 原理与配置实战》，集中维护原理、配置与插件；选型见 [Vite 与 Webpack 对比](./Vite与Webpack选型.md)。
 
-## 一、Vite vs Webpack 原理区别
+版本核对：2026-11-22。Vite 8 使用 Rolldown 统一打包链路，相关编译能力由 Oxc 提供；旧版本常见的“开发 esbuild、生产 Rollup”应标记为历史架构，不再作为所有 Vite 版本的定义。参考：[Vite 8 发布说明](https://vite.dev/blog/announcing-vite8)、[Vite 设计原因](https://vite.dev/guide/why)。
 
-### 1.1 核心差异
+## 一、四件经常混淆的事
 
-| 维度 | Webpack | Vite |
-| --- | --- | --- |
-| 开发模式 | 先打包再启动（Bundle-based） | 原生 ESM，按需编译（No-bundle） |
-| 生产构建 | Webpack 自身 | Rollup |
-| 预处理 | 所有模块先经过 loader → 打包 | 仅预构建依赖（esbuild） |
-| HMR | 重新构建受影响的 chunk | 精确到模块级别，不涉及打包 |
-| 冷启动 | 慢（项目越大越慢） | 快（按需编译，不预打包业务代码） |
-| 语言 | JavaScript (Node.js) | Go (esbuild) + Rust (SWC 可选) + JS |
+| 工作 | 输入与输出                   | 典型问题                   |
+| ---- | ---------------------------- | -------------------------- |
+| 解析 | import 标识符 → 实际模块     | 别名、exports 条件、扩展名 |
+| 转换 | TS/JSX/样式源码 → 可消费代码 | 语法降级、source map       |
+| 打包 | 模块图 → chunk 与资源图      | 拆包、公共依赖、循环依赖   |
+| 压缩 | 保持语义地缩小产物           | 死代码、副作用、目标语法   |
 
-### 1.2 为什么 Vite 开发快？
+TS 语法转换不等于项目类型检查；语法降级不等于自动补所有 Web API。开发环境能运行，不能证明生产的拆包、资源路径和兼容目标正确。
 
-```
-传统 Bundler（Webpack）:
-  入口 → 分析依赖 → 转译所有模块 → 打包成 bundle → 启动服务器
-  └── 项目越大，启动越慢
+## 二、开发服务器为什么能按需工作
 
-Vite:
-  启动服务器 → 浏览器请求模块 → 按需编译返回
-  └── 启动速度几乎不受项目大小影响
-```
+浏览器请求入口模块，Vite 解析其 import，转换必要源码并返回可在浏览器加载的模块；后续请求沿着实际使用的模块图展开。它把部分工作推迟到请求时，而不是彻底消除了构建工作。
 
-浏览器支持 `<script type="module">`，Vite 利用这一特性：
-
-1. 开发服务器直接以 ESM 格式提供源码
-2. 浏览器负责模块的加载和拼装
-3. Vite 只需要转译被请求的文件（按需）
-
----
-
-## 二、ESM 开发服务器原理
-
-### 2.1 请求拦截与转换
-
-```
-浏览器发起请求:
-  GET /src/App.tsx
-
-Vite Dev Server 处理流程:
-  1. 解析路径 → 找到 /project/src/App.tsx
-  2. 检查缓存 → 有则直接返回
-  3. 转译文件:
-     - .tsx → esbuild 编译为 JS
-     - .vue → @vitejs/plugin-vue 解析 SFC
-     - .css → 注入为 JS 模块（import 样式）
-  4. 改写 import 路径:
-     - import React from 'react'
-       → import React from '/@modules/react/index.mjs'
-     - import './style.css'
-       → import '/src/style.css?import'
-  5. 返回 ESM 格式的 JS
+```mermaid
+flowchart LR
+  A[浏览器请求入口] --> B[解析模块标识]
+  B --> C[插件转换 TS/JSX/CSS]
+  C --> D[返回 ESM 与更新引用]
+  D --> E[浏览器继续请求依赖]
+  E --> B
 ```
 
-### 2.2 裸模块重写
+代价也由此产生：深层 import 瀑布、大量小模块请求、插件冷转换和依赖发现会拖慢首次页面加载。因此测量要分别记录进程就绪、首个页面可用、首次访问第二条路由和热启动；“启动与仓库大小无关”“永远小于一秒”都缺少必要条件。参考：[Vite 设计原因](https://vite.dev/guide/why)。
 
-```javascript
-// 源码
-import { useState } from "react";
-import dayjs from "dayjs";
+## 三、依赖预构建解决什么
 
-// Vite 重写后
-import { useState } from "/node_modules/.vite/deps/react.js?v=abc123";
-import dayjs from "/node_modules/.vite/deps/dayjs.js?v=def456";
-// 指向预构建产物，而非 node_modules 里的原始文件
-```
+预构建通常围绕依赖兼容和请求数量：把 CommonJS/UMD 依赖转成可消费模块，合并内部包含大量模块的依赖，避免浏览器发起过多请求。依赖缓存会考虑 lockfile 和相关配置等输入；不要只凭目录存在就认为缓存有效。
 
-### 2.3 文件类型处理
+链接到 workspace 的包可能作为源码处理。修改包入口、链接布局或预构建配置后，出现“包更新但页面还是旧行为”时，应先查实际解析路径与缓存，再考虑强制重新优化。`optimizeDeps.include/exclude` 是干预依赖优化，不是生产拆包配置。参考：[依赖预构建](https://vite.dev/guide/dep-pre-bundling)。
 
-```
-.ts/.tsx → esbuild 转译（只去类型，不做类型检查）
-.jsx     → esbuild 转译
-.vue     → @vitejs/plugin-vue（template/script/style 拆分处理）
-.css     → 转为 JS 模块，注入 <style> 标签
-.module.css → CSS Modules，返回类名映射对象
-.json    → 转为 ESM export
-.svg     → 可配置为组件或 URL
-静态资源  → 返回 URL 字符串
-```
+## 四、HMR 是传播到接受边界
 
----
+文件变化后，服务端使相关模块失效，并沿模块图寻找接受更新的边界；浏览器通过更新通道得知变化，再加载新模块。边界不能接受时可能整页刷新。React Fast Refresh 负责框架组件层的状态保留与重置规则，不能保证任何修改都保留状态。
 
-## 三、预构建（Dependency Pre-Bundling）
+Webpack 同样有模块图、增量构建和 HMR，不能说它每次修改都重新编译全仓。两者差异应从工作量、失效传播、缓存、插件链和浏览器请求组织解释，而不是“一个聪明、一个全部重做”。参考：[Vite HMR API](https://vite.dev/guide/api-hmr)、[Webpack 内部流程](https://webpack.js.org/concepts/under-the-hood/)。
 
-### 3.1 为什么需要预构建？
+## 五、生产构建：从源模块到可部署资源
 
-1. **CJS → ESM 转换**：很多 npm 包只提供 CJS 格式（如 lodash），浏览器不能直接加载
-2. **减少请求数**：`lodash-es` 有 600+ 个模块文件，不预构建会产生 600+ HTTP 请求
-3. **提升加载速度**：将零散模块合并为单个文件
+生产链路要确定入口和依赖图，执行转换与 Tree Shaking，分配 chunk，输出 CSS/静态资源与引用关系，压缩并生成可选 source map。开发阶段没有暴露的路径和动态加载问题会在这里出现。
 
-### 3.2 预构建流程
+Tree Shaking 依赖静态可分析性与副作用判断；`sideEffects: false` 是包作者的语义承诺，不能为了减包随手设置。CSS、polyfill、注册行为等被误判为可删除时，会出现“构建通过、功能消失”。动态 import 创建异步边界，但不保证更快：切得过碎也会增加加载与执行成本。参考：[Webpack Tree Shaking](https://webpack.js.org/guides/tree-shaking/)。
 
-```
-首次启动 / 依赖变更:
-  1. 扫描源码中的 import 语句，收集所有第三方依赖
-  2. 用 esbuild 将这些依赖打包:
-     - CJS → ESM
-     - 合并零散文件为单个模块
-  3. 输出到 node_modules/.vite/deps/
-  4. 生成 _metadata.json 记录依赖映射和 hash
+## 六、最小配置与配置边界
 
-再次启动:
-  - 对比 lock 文件 hash → 没变则跳过预构建
-  - 直接复用缓存
-```
-
-### 3.3 esbuild 为什么快？
-
-```
-esbuild（Go）vs Babel/Webpack（JavaScript）:
-  - Go 编译为原生代码，无 JIT 编译开销
-  - 天然并行：Go goroutine 充分利用多核
-  - 内存效率高：减少 GC 压力
-  - 从零实现解析器：不依赖 AST 转换链
-  → 比 Webpack 快 10-100 倍
-```
-
-### 3.4 预构建配置
-
-```typescript
-// vite.config.ts
-export default defineConfig({
-  optimizeDeps: {
-    // 强制包含（自动扫描可能遗漏的依赖）
-    include: ["lodash-es", "axios"],
-
-    // 排除（如已是 ESM 的包，不需要预构建）
-    exclude: ["@vueuse/core"],
-
-    // esbuild 选项
-    esbuildOptions: {
-      target: "es2020",
-      // 处理 JSX
-      loader: { ".js": "jsx" },
-    },
-  },
-});
-```
-
----
-
-## 四、HMR（热模块替换）机制
-
-### 4.1 Vite HMR vs Webpack HMR
-
-```
-Webpack HMR:
-  文件变更 → 重新编译受影响 chunk → 发送更新的 chunk → 应用更新
-  └── 编辑深层模块可能导致较大 chunk 重新构建
-
-Vite HMR:
-  文件变更 → 只编译变更的单个文件 → WebSocket 通知浏览器 → 浏览器重新请求该模块
-  └── 更新速度与项目大小无关，始终 O(1)
-```
-
-### 4.2 HMR API
-
-```typescript
-// Vite 提供的 HMR API（import.meta.hot）
-if (import.meta.hot) {
-  // 接受自身更新
-  import.meta.hot.accept((newModule) => {
-    // 用新模块替换旧的
-    console.log("Module updated:", newModule);
-  });
-
-  // 接受依赖更新
-  import.meta.hot.accept("./module.ts", (newModule) => {
-    // ./module.ts 变更时触发
-  });
-
-  // 清理副作用
-  import.meta.hot.dispose((data) => {
-    // 旧模块卸载前执行
-    clearInterval(data.timer);
-  });
-
-  // 持久化数据（跨更新保留）
-  import.meta.hot.data.count = import.meta.hot.data.count || 0;
-}
-```
-
-### 4.3 框架集成
-
-```
-React: @vitejs/plugin-react
-  → 使用 react-refresh 实现组件级 HMR
-  → 保留组件 state（大多数情况）
-
-Vue: @vitejs/plugin-vue
-  → SFC 的 template/script/style 独立更新
-  → template 变更不会丢失组件 state
-```
-
----
-
-## 五、生产构建（Rollup）
-
-### 5.1 为什么生产用 Rollup 而不是 esbuild？
-
-- esbuild 目前缺少：代码分割的高级策略、CSS 代码分割、生成 legacy bundle 等
-- Rollup 生态成熟，插件丰富，产物优化能力强
-- Rollup 的 Tree Shaking 更彻底（基于 ESM 静态分析）
-- Vite 5 尝试引入 Rolldown（Rust 版 Rollup），未来可能统一
-
-### 5.2 构建配置
-
-```typescript
-// vite.config.ts
+```ts
+import { fileURLToPath, URL } from "node:url";
 import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
 
 export default defineConfig({
+  plugins: [react()],
+  resolve: {
+    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+  },
+  server: {
+    port: 3000,
+    strictPort: true,
+    proxy: { "/api": "http://localhost:8080" },
+  },
   build: {
-    // 构建目标
-    target: "es2020", // 或 'modules'（支持 ESM 的浏览器）
-
-    // 输出目录
     outDir: "dist",
-
-    // 资源内联阈值（小于此大小的资源转为 base64）
-    assetsInlineLimit: 4096, // 4KB
-
-    // CSS 代码分割
-    cssCodeSplit: true,
-
-    // 生成 sourcemap
-    sourcemap: false, // true | 'inline' | 'hidden'
-
-    // chunk 大小警告阈值
-    chunkSizeWarningLimit: 500, // KB
-
-    // Rollup 选项
-    rollupOptions: {
-      input: {
-        main: "index.html",
-        admin: "admin.html", // 多页面
-      },
-      output: {
-        // 手动分 chunk
-        manualChunks: {
-          vendor: ["react", "react-dom"],
-          utils: ["lodash-es", "dayjs"],
-        },
-        // 或函数形式
-        manualChunks(id) {
-          if (id.includes("node_modules")) {
-            if (id.includes("react")) return "react-vendor";
-            if (id.includes("lodash") || id.includes("dayjs")) return "utils";
-            return "vendor";
-          }
-        },
-        // 文件名格式
-        entryFileNames: "assets/[name]-[hash].js",
-        chunkFileNames: "assets/[name]-[hash].js",
-        assetFileNames: "assets/[name]-[hash].[ext]",
-      },
-    },
-
-    // 压缩方式
-    minify: "esbuild", // 'esbuild' | 'terser' | false
-    // esbuild 快但不支持某些高级压缩；terser 更全面但慢
+    sourcemap: "hidden",
   },
 });
 ```
 
-### 5.3 兼容性处理
+这是有后端本地服务的示例；端口和路径按应用调整。开发代理只影响 dev server，不会自动部署到线上，也没有改变生产服务的 CORS 策略。`hidden` 不输出 source map 引用，但 map 文件仍在输出目录，发布时必须决定是否上传到受控监控并从公开资源中排除。
 
-```typescript
-// 使用 @vitejs/plugin-legacy 支持旧浏览器
-import legacy from "@vitejs/plugin-legacy";
+`import.meta.env` 中暴露给客户端的内容应视为公开数据；前缀筛选不是加密。`mode`、`NODE_ENV` 与运行时环境不是同一个概念，构建时替换的值不会在发布到另一台机器后自动改变。参考：[环境变量与模式](https://vite.dev/guide/env-and-mode)、[生产构建](https://vite.dev/guide/build)。
 
-export default defineConfig({
-  plugins: [
-    legacy({
-      targets: ["> 1%", "last 2 versions", "not dead"],
-      // 自动生成 legacy chunk + polyfills
-      // 现代浏览器加载 ESM 版本，旧浏览器加载 legacy 版本
-    }),
-  ],
-});
-```
+## 七、插件：最小虚拟模块
 
----
+```ts
+import type { Plugin } from "vite";
 
-## 六、常用配置和插件
-
-### 6.1 基础配置模板
-
-```typescript
-// vite.config.ts
-import { defineConfig, loadEnv } from "vite";
-import react from "@vitejs/plugin-react";
-import path from "path";
-
-export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd());
+export function greetingModule(): Plugin {
+  const publicId = "virtual:greeting";
+  const resolvedId = "\0" + publicId;
 
   return {
-    // 插件
-    plugins: [react()],
-
-    // 路径别名
-    resolve: {
-      alias: {
-        "@": path.resolve(__dirname, "src"),
-        "@components": path.resolve(__dirname, "src/components"),
-      },
+    name: "greeting-module",
+    resolveId(id) {
+      if (id === publicId) return resolvedId;
     },
-
-    // 开发服务器
-    server: {
-      port: 3000,
-      open: true,
-      // 代理配置
-      proxy: {
-        "/api": {
-          target: env.VITE_API_URL || "http://localhost:8080",
-          changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/api/, ""),
-        },
-      },
+    load(id) {
+      if (id === resolvedId) {
+        return 'export const message = "你好，模块图";';
+      }
     },
-
-    // CSS 配置
-    css: {
-      modules: {
-        localsConvention: "camelCase", // CSS Modules 类名转驼峰
-      },
-      preprocessorOptions: {
-        scss: {
-          additionalData: `@import "@/styles/variables.scss";`,
-        },
-        less: {
-          javascriptEnabled: true,
-          modifyVars: { "@primary-color": "#1890ff" }, // antd 主题
-        },
-      },
-    },
-
-    // 环境变量前缀
-    envPrefix: "VITE_",
   };
-});
-```
-
-### 6.2 常用插件
-
-```typescript
-// 自动导入 API
-import AutoImport from "unplugin-auto-import/vite";
-// 组件自动注册
-import Components from "unplugin-vue-components/vite";
-// SVG 组件化
-import svgr from "vite-plugin-svgr";
-// 打包分析
-import { visualizer } from "rollup-plugin-visualizer";
-// 压缩（gzip/brotli）
-import compression from "vite-plugin-compression";
-// Mock
-import { viteMockServe } from "vite-plugin-mock";
-// PWA
-import { VitePWA } from "vite-plugin-pwa";
-
-export default defineConfig({
-  plugins: [
-    react(),
-    svgr(),
-    compression({ algorithm: "gzip" }),
-    visualizer({ open: true, gzipSize: true }),
-  ],
-});
-```
-
-### 6.3 环境变量
-
-```bash
-# .env
-VITE_APP_TITLE=My App
-
-# .env.development
-VITE_API_URL=http://localhost:8080
-
-# .env.production
-VITE_API_URL=https://api.example.com
-```
-
-```typescript
-// 使用
-console.log(import.meta.env.VITE_API_URL);
-console.log(import.meta.env.MODE); // 'development' | 'production'
-console.log(import.meta.env.DEV); // boolean
-console.log(import.meta.env.PROD); // boolean
-
-// 类型声明（src/env.d.ts）
-/// <reference types="vite/client" />
-interface ImportMetaEnv {
-  readonly VITE_API_URL: string;
-  readonly VITE_APP_TITLE: string;
-}
-interface ImportMeta {
-  readonly env: ImportMetaEnv;
 }
 ```
 
----
+把插件加入 `plugins` 后，应用可从 `virtual:greeting` 导入。TypeScript 还需要对应的模块声明；工具能解析不等于类型系统知道导出。内部 `\0` 前缀用来区分虚拟模块与文件模块。需要转换源码时返回正确 source map；示例没有改写文件源码，因此没有虚构 map。
 
-## 面试高频问题
+插件的 dev/build、client/server 环境适用性需要明确。读取本地文件、访问网络或生成资源时要进入缓存输入模型，不能让一次成功构建依赖未声明的机器状态。参考：[Vite 插件 API](https://vite.dev/guide/api-plugin)。
 
-### Q1：Vite 为什么比 Webpack 快？
+## 八、排障按证据走
 
-开发时：利用浏览器原生 ESM，按需编译不打包；依赖用 esbuild 预构建（Go 写的，比 JS 快 10-100x）。HMR 是模块级的，跟项目大小无关。
+| 症状             | 首要证据                   | 常见方向                     |
+| ---------------- | -------------------------- | ---------------------------- |
+| 冷启动慢         | 进程就绪与首屏加载分别计时 | 插件、依赖扫描、模块请求瀑布 |
+| HMR 变整页刷新   | 更新传播和接受边界         | 不兼容导出、边界失效         |
+| dev 好、build 坏 | 生产预览与资源请求         | base、拆包、条件导出、副作用 |
+| 包升级不生效     | 真实解析文件与 lockfile    | 链接依赖、缓存、重复实例     |
+| 部署后 chunk 404 | 入口和 chunk 的版本        | 旧资源被删、发布顺序错误     |
 
-### Q2：Vite 能替代 Webpack 吗？
+**问题：Vite 8 换了底层工具后，哪些原理仍然成立？**
 
-大部分新项目可以。但 Webpack 生态更成熟，某些场景（复杂的 loader 链、Module Federation、特殊构建需求）仍然需要 Webpack。Vite 生产构建基于 Rollup，与 Webpack 的 chunk 策略有差异。
+答案填写：
 
-### Q3：预构建是什么？为什么需要？
-
-将 CJS 依赖转为 ESM + 合并零散模块减少 HTTP 请求。用 esbuild 实现，结果缓存在 `node_modules/.vite`。
-
-### Q4：Vite 的 HMR 原理？
-
-文件变更 → Vite 服务器编译该文件 → WebSocket 通知浏览器 → 浏览器重新请求更新的模块 → 框架插件（react-refresh/vue-sfc-hmr）应用更新。速度 O(1)，不受项目规模影响。
-
-### Q5：为什么生产构建用 Rollup 而不是 esbuild？
-
-esbuild 缺乏高级代码分割、CSS 代码分割等生产优化能力。Rollup Tree Shaking 更彻底，插件生态更丰富。Vite 团队在开发 Rolldown（Rust 版 Rollup）来统一开发/生产。
+> （在此填写）
+> 核对：模块图、按需工作、缓存失效、HMR 边界、开发与生产的不同目标；应改变的是具体工具与配置版本口径。

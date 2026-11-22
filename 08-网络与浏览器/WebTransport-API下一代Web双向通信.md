@@ -1,4 +1,4 @@
-# WebTransport API — 下一代实时通信
+# WebTransport-API下一代Web双向通信
 
 > 来源：[张鑫旭博客](https://www.zhangxinxu.com/wordpress/2026/03/webtransport-api/)（2026-03-17）| 入库 2026-03-19
 > 2026-11 合并：原《WebTransport-API详解.md》内容已并入本文，该文件已删除。
@@ -18,7 +18,7 @@ WebSocket 的痛点：
 | 对比维度 | WebSocket              | WebTransport                      |
 | -------- | ---------------------- | --------------------------------- |
 | 协议基础 | HTTP/1.1 Upgrade + TCP | HTTP/3 + QUIC（基于 UDP）         |
-| 连接建立 | TCP 三次握手，延迟较高 | QUIC 0-RTT/1-RTT，最快 100ms      |
+| 连接建立 | TCP 三次握手，延迟较高 | QUIC首次或恢复握手，耗时取决于RTT与恢复条件      |
 | 传输模式 | 单一可靠流             | 可靠流 + 不可靠数据报，多路复用   |
 | 队头阻塞 | 存在                   | 无，各流互相独立                  |
 | 网络切换 | 断开重连               | 支持连接迁移（Wi-Fi ↔ 4G 不中断） |
@@ -159,4 +159,4 @@ async function useDatagram(transport) {
 ## 相关笔记
 
 - [WebSocket 深入理解](./WebSocket深入理解.md)
-- [HTTP/2 与 HTTP/3 对比](./网络协议/HTTP2与HTTP3对比.md)
+- [HTTP/2 与 HTTP/3 对比](HTTP协议/HTTP版本演进.md)

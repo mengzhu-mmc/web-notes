@@ -1,4 +1,4 @@
-# Webpack 5 核心特性
+# Webpack5核心特性
 
 ---
 
@@ -98,6 +98,8 @@ import { Button } from "app_a/Button";
 ### 1.3 Shared 共享策略
 
 ```javascript
+// ModuleFederationPlugin选项片段
+const federationOptions = {
 shared: {
   react: {
     singleton: true,         // 全局只加载一个版本
@@ -110,6 +112,7 @@ shared: {
     requiredVersion: '^4.17.0',
   },
 }
+};
 ```
 
 ### 1.4 运行时原理
@@ -183,12 +186,11 @@ _.pick(obj, ["a"]); // 无法 shake，因为 _ 是动态对象
 
 ### 2.4 确保 Tree Shaking 生效的最佳实践
 
+若包含样式或polyfill，显式保留对应副作用；只有全部模块确实无副作用时才用 `false`。
+
 ```json
-// package.json
 {
-  "sideEffects": false,
-  // 或精确标注有副作用的文件
-  "sideEffects": ["*.css", "*.scss", "./src/polyfills.ts"]
+  "sideEffects": ["**/*.css", "**/*.scss", "./src/polyfills.ts"]
 }
 ```
 
@@ -853,7 +855,7 @@ module.exports = {
 ### Q6：Module Federation 的应用场景？
 
 - **微前端**：各团队独立开发部署，运行时组合
-- **公共组件库**：不需要发 npm，修改后其他应用自动获取最新版
+- **公共组件库**：可通过运行时 remote 分发，但消费者何时获取取决于入口与缓存；必须设计版本兼容、回退和不可用降级
 - **跨项目代码共享**：比 npm 包更实时、比 monorepo 更独立
 - **灰度/AB 测试**：动态加载不同版本的远程模块
 
@@ -865,3 +867,23 @@ module.exports = {
 4. 默认 `output.hashFunction` 改为 xxhash64
 5. `cache: { type: 'filesystem' }` 可能导致一些第三方 loader 不兼容
 6. 部分内部 API 和 hook 变更
+
+## 十、集中复习与原理追问
+
+本节收纳原“一页速记、标准答案索引、深挖专题索引”的复习职责，不再保留三份空模板。阅读主文后，按下表复述并回到对应章节补缺。
+
+| 问题 | 回答骨架 | 继续追问 |
+| --- | --- | --- |
+| Loader 与 Plugin 区别 | 模块转换与编译生命周期扩展 | AST 与依赖收集在何时发生 |
+| Tree Shaking 为什么会删掉样式 | 可达导出与副作用信息共同决定 | sideEffects 承诺错了会怎样 |
+| 为什么持久缓存可能给旧结果 | 输入或配置依赖漏进失效模型 | 如何构造一次失效实验 |
+| SplitChunks 为什么不是越碎越好 | 共享复用与请求/执行开销取舍 | 初始 chunk 与异步 chunk 如何分配 |
+| Module Federation 是否就是发包 | 运行时加载与共享依赖协商 | remote 不可用、版本错配如何降级 |
+| 确定性 ID 有什么意义 | 降低无关模块变化导致的 hash 扩散 | runtime 与公共 chunk 的耦合 |
+
+**实验：让一个模块导入全局样式，在开启副作用优化前后验证样式仍存在；再修改构建配置，观察持久缓存是否失效。**
+
+记录输入、预期、实际与解释：
+
+> （在此填写）
+Webpack 的具体参数以安装版本文档为准。Tree Shaking、缓存与模块联邦分别参考 [Tree Shaking](https://webpack.js.org/guides/tree-shaking/)、[Build Cache](https://webpack.js.org/configuration/cache/)、[Module Federation](https://webpack.js.org/concepts/module-federation/)。

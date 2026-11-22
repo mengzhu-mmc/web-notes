@@ -1,7 +1,7 @@
-# Service Worker 与 PWA 详解
+# Service-Worker与PWA详解
 
 > Updated: 2026-11-14，SW 本体 API 长期稳定；PWA 安装政策等浏览器行为以 Chromium 官方文档为最终口径。
-> 定位：SW 是**页面之外的常驻代理**——离线、缓存策略、后台能力都从它出。缓存与存储的全景分工见 [缓存机制](./浏览器原理/缓存/缓存机制.md) 与 [IndexedDB深入理解](./浏览器原理/存储/IndexedDB深入理解.md)。
+> 定位：SW 是**页面之外的常驻代理**——离线、缓存策略、后台能力都从它出。缓存与存储的全景分工见 [缓存机制](./浏览器原理/缓存/HTTP缓存机制.md) 与 [IndexedDB深入理解](./浏览器原理/存储/IndexedDB深入理解.md)。
 
 ---
 
@@ -135,9 +135,9 @@ activate 了 → 页面还是旧 SW 控制？ → 控制权默认不自动移交
 ```json
 {
   "name": "我的应用",
-  "short_name": " MyApp",
+  "short_name": "MyApp",
   "start_url": "/",
-  "display": "standalone",       // standalone = 装完像独立 App，没有浏览器框
+  "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#3367d6",
   "icons": [
@@ -194,7 +194,7 @@ PWA 平台能力清单（按需取用）：离线缓存（本文）、Web Push �
 
 ## 九、相关链接
 
-- [缓存机制](./浏览器原理/缓存/缓存机制.md) — HTTP 缓存（强缓/协商缓）与 Cache Storage 的分工
+- [缓存机制](./浏览器原理/缓存/HTTP缓存机制.md) — HTTP 缓存（强缓/协商缓）与 Cache Storage 的分工
 - [IndexedDB深入理解](./浏览器原理/存储/IndexedDB深入理解.md) — 离线数据层
 - [WebSocket深入理解](./WebSocket深入理解.md) / [WebTransport API](./WebTransport-API下一代Web双向通信.md) — 实时通信与 SW 的互补关系
 - MDN：https://developer.mozilla.org/docs/Web/API/Service_Worker_API ；web.dev（PWA 政策口径）：https://web.dev/learn/pwa

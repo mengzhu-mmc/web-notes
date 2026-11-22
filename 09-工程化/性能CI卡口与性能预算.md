@@ -1,4 +1,4 @@
-# 性能 CI 卡口与性能预算
+# 性能CI卡口与性能预算
 
 > 优化是一次性的，退化是持续的。没有自动化卡口的性能优化，半年后一定回到原点
 
@@ -896,7 +896,8 @@ module.exports = {
 那么「既要资源预算、又要分数断言」怎么办？**统一用 `assertions`，把预算写成 `resource-summary:<resourceType>:(size|count)` 形式**——这就是 5.3 那份配置的做法：
 
 ```js
-// ✅ 用 assertions 表达资源预算，就能与 preset / 其他断言共存
+// 配置片段：放入ci字段
+const ciOptions = {
 assert: {
   preset: 'lighthouse:recommended',
   assertions: {
@@ -906,6 +907,7 @@ assert: {
     'categories:performance': ['warn', { minScore: 0.9 }],
   },
 }
+};
 ```
 
 两种写法的选择：
@@ -970,36 +972,37 @@ module.exports = {
 | `filesystem` | 本地目录 | 完全不出网，最符合内网合规要求 | ⚠️ **失去 GitHub 详细状态检查能力**（PR 里点不进报告）；需自己解决存储与展示 | 强网络隔离环境 |
 
 ```js
-// 方案 A：临时公共存储 —— 注意它是公开的，内部项目不要用
-upload: {
+// 三种upload选项，择一放入ci.upload
+const publicUpload = {
   target: 'temporary-public-storage',
-},
+};
 
 // 方案 B：自建 LHCI Server（默认 target）
-upload: {
+const privateUpload = {
   target: 'lhci',
   serverBaseUrl: 'https://lhci.internal.example.com', // 默认 http://localhost:9001/
   token: process.env.LHCI_BUILD_TOKEN,               // 项目级 build token
-},
+};
 
 // 方案 C：写到文件系统
-upload: {
+const filesystemUpload = {
   target: 'filesystem',
   outputDir: './lhci-reports',
-},
+};
 ```
 
 GitHub 集成字段跨 target 通用（用于把状态检查写回 PR）：
 
 ```js
-upload: {
+// 配置片段：作为ci.upload的值
+const uploadOptions = {
   target: 'temporary-public-storage',
   githubToken: process.env.LHCI_GITHUB_TOKEN,
   // 或使用 GitHub App 方式
   // githubAppToken: process.env.LHCI_GITHUB_APP_TOKEN,
   // 同一 PR 上跑多组配置时，用后缀区分状态检查名称
   githubStatusContextSuffix: '-mobile',
-},
+};
 ```
 
 > 💡 **选型判断**：内部项目**不要**用 `temporary-public-storage`。它的两个特性——公开可访问、几天后清除——决定了它只适合开源或一次性验证。内部项目要么自建 LHCI Server，要么用 `filesystem` 加自己的产物存储。
@@ -1670,7 +1673,7 @@ RUM 侧的预算和 CI 侧的形态不同：**它不阻断 PR，它触发告警�
 
 三类。**数量型**是资源体积和请求数，读构建产物就能算；**时间型**是 LCP、TBT、TTI，必须真实加载页面才能测；**规则型**是 Lighthouse 分数、CWV 达标率这种聚合评价。
 
-选卡口的判断依据不是「哪个指标更重要」，而是**同一份代码跑两次结果会不会变**。数量型的确定性极高，同一个产物永远是同一个数字，零假失败，所以适合设 error 做硬卡口。时间型在 CI 上波动能到 30%，硬卡必然误伤，只适合设 warn 观察趋势。规则型的分数是由时间指标折算的，同样会抖，也建议 warn；但里面的 Accessibility、SEO 这些静态规则判定是稳定的，可以 error。
+选卡口的判断依据不是「哪个指标更重要」，而是**同一份代码跑两次结果会不会变**。数量型的确定性极高，同一个产物永远是同一个数字，测量条件固定时更适合设error做硬卡口。时间指标在CI上可能有明显波动，应基于实测方差、样本数与容差决定告警或阻断策略。规则型的分数是由时间指标折算的，同样会抖，也建议 warn；但里面的 Accessibility、SEO 这些静态规则判定是稳定的，可以 error。
 
 要强调的是三者互补不能互相替代。体积不涨不等于不会变慢——同样 200KB 的 JS，首屏同步执行和空闲时懒加载，对 TBT 的影响完全不同。所以体积卡口必须配时间类观察。
 
@@ -1686,7 +1689,7 @@ RUM 侧的预算和 CI 侧的形态不同：**它不阻断 PR，它触发告警�
 
 size-limit 解决「变胖」，Lighthouse CI 解决「变慢」，职责不同不能互替。
 
-体积卡口放第一道防线有三个理由。**快**：读构建产物，秒级出结果，Lighthouse 要真实加载还要跑多轮，是分钟级。**稳**：同一个产物永远同一个数字，假失败率是零，这直接决定了它能设 error 而 Lighthouse 不能。**归因明确**：`size-limit --why` 能直接指到是哪个依赖变大了，开发拿到就知道怎么改；时间类指标超标往往得看 trace 才知道原因。
+体积卡口放第一道防线有三个理由。**快**：读构建产物，秒级出结果，Lighthouse 要真实加载还要跑多轮，是分钟级。**稳**：同一个产物永远同一个数字，同一测量工具与配置下通常更稳定，适合做明确的体积硬门禁；Lighthouse时间指标则需要控制环境并校准容差。**归因明确**：`size-limit --why` 能直接指到是哪个依赖变大了，开发拿到就知道怎么改；时间类指标超标往往得看 trace 才知道原因。
 
 一个常见的错误是把优先级搞反了——把 Lighthouse CI 设成 PR 阻断，慢和抖两头不占，反而不做 size-limit。我的接入顺序是先在 CI 里加 `npm run build && npx size-limit` 两行，把最确定的体积卡住，让团队建立「这个红灯亮了一定是真问题」的条件反射，然后再上 Lighthouse CI 做观察层。
 
@@ -1708,7 +1711,7 @@ size-limit 解决「变胖」，Lighthouse CI 解决「变慢」，职责不同�
 - [前端测试体系与质量门禁](./前端测试体系与质量门禁.md) — 质量门禁的整体设计（静态检查 / 单测 / 组件 / E2E 分层）。分工：那篇管**功能正确性**的门禁，本篇管**性能不退化**的门禁；两篇的分环节原则一致（本地求快、PR 求准、主干求稳）
 - [构建产物分析与发布策略](./构建产物分析与发布策略.md) — 产物构成分析与拆包策略，是体积预算超标后的具体优化手段
 - [Webpack 性能优化实战](./Webpack性能优化实战.md) — `performance` 配置所在的优化体系，以及拆包、tree-shaking 的落地
-- [Vite 原理与配置实战](./Vite原理与配置实战.md) — `build.chunkSizeWarningLimit` 所属的构建配置体系
+- [Vite 原理与配置实战](Vite深入理解.md) — `build.chunkSizeWarningLimit` 所属的构建配置体系
 - [包管理与依赖治理](./包管理与依赖治理.md) — 依赖膨胀的治理，对应体积超标最常见的根因
 - [Monorepo 实战指南](./Monorepo实战指南.md) — 多包场景下用 affected 裁剪性能检查范围
 - [DevTools Performance 面板实操](../08-网络与浏览器/性能优化/DevTools-Performance面板实操.md) — 分工：那篇是**手动排查**，回答「具体哪一行代码慢」；本篇是**自动化防退化**，回答「怎么保证不再变慢」。卡口告警之后用那篇的方法归因

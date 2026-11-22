@@ -1,4 +1,4 @@
-# Chrome DevTools Performance 面板实操
+# DevTools-Performance面板实操
 
 > 性能优化的第一步永远是度量。Lighthouse 告诉你「哪里不及格」，Performance 面板告诉你「具体是哪一行代码在拖后腿」。
 
@@ -672,7 +672,7 @@ React 19.2 起还可以直接看 React 写进面板的自定义轨道：**Schedu
 - [浏览器专业术语表](../浏览器原理/相关词汇备注.md) — 面板事件名中英对照与渲染管线概念
 - [页面渲染流程与优化](../浏览器原理/渲染/页面渲染流程与优化.md) — 关键渲染路径与重排重绘
 - [React 性能优化指南](../../05-React/React性能优化指南.md) — memo / useMemo / startTransition 决策树
-- [React Fiber 与 Concurrent Mode 详解](../../05-React/React_Fiber与Concurrent_Mode详解.md) — 时间切片与并发更新的验证方法
-- [React 19.2 实践心智模型](../../05-React/React19.2实践心智模型.md) — Performance Tracks 等 19.2 稳定能力
+- [React Fiber 与 Concurrent Mode 详解](../../05-React/React渲染原理与并发调度.md) — 时间切片与并发更新的验证方法
+- [React 19.2 实践心智模型](../../05-React/React现代交互与前沿能力.md) — Performance Tracks 等 19.2 稳定能力
 - [前端性能优化完全指南](../../11-项目实战/前端性能优化完全指南.md) — 分层优化正典
 - [课程笔记-第20讲：如何进行性能分析的自动化实现](../../10-Git与工具/课程笔记/课程笔记-第20讲：如何进行性能分析的自动化实现.md) — Lighthouse 架构与 Chrome DevTools Protocol 自动化

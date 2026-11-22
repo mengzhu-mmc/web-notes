@@ -1,213 +1,155 @@
-# GitHub Actions 前端流水线实战
+# GitHub-Actions前端流水线实战
 
-> Updated: 2026-11-14，action 主版本号于 2026-11-14 用 GitHub API `releases/latest` 逐一实测（checkout v7.0.1 / setup-node v7.1.0 / upload-artifact v7.0.2 / download-artifact v8.0.2 / cache v6.1.0 / upload-pages-artifact v5.0.0 / deploy-pages v5.0.1 / pnpm/action-setup v6.1.1）；主版本数字有时效性，复用前请按同一方式复核。
-> 定位：本篇讲**实战编排**（完整 workflow、缓存、并发、monorepo、预览部署、坑表）；**概念与工具对比**（CI/CD 是什么、各家平台差异）见 [CI/CD 持续集成与部署](./CI-CD持续集成与部署.md)。
+本篇给出一条可解释的 PR 检查链，再扩展到制品和部署。配置是通用 React + TypeScript 应用的教学示例，需先建立对应 scripts；本笔记仓库不因此自动拥有应用构建、部署权限或分支保护。
 
----
+## 一、把命令契约定义在 package scripts
 
-## 一、版本坐标（2026-11）
+工作流调用项目已有命令，不在 YAML 内复制 ESLint、TypeScript 和测试规则。约定：
 
-| 项 | 现状（2026-11-14 API 实测） | 要点 |
-| --- | --- | --- |
-| `actions/checkout` | **v7** | v3~v6 在日志里出弃用警告 |
-| `actions/setup-node` | **v7** | `cache:` 输入支持 npm/pnpm/yarn |
-| `actions/upload-artifact` / `download-artifact` | **v7 / v8** | v4 起 artifact 不可覆盖、需唯一命名 |
-| `actions/cache` | **v6** | 通用缓存 |
-| `actions/upload-pages-artifact` / `deploy-pages` | **v5 / v5** | Pages 部署专用 |
-| runner Node runtime | 2026-06 起默认 Node 24，**node20 已彻底移除** | 自定义 JS action 若钉死 `node20` 直接硬失败——见到告警尽早升 action 版本 |
-| Node LTS | **26 Active**（2026-10-28 起）← **24 已转 Maintenance**（2026-10-20） | `node-version: 26`；不要再把 24 描述为"Active"，它只收关键修复。深挖见 [Node.js-24与26-LTS新特性](../07-Node/Node.js-24与26-LTS新特性.md) |
-| 装 pnpm | **`pnpm/action-setup` v6** | **不要再用 corepack**：corepack 已随 Node 25+ 移除（TSC 决议）；后起的官方 action 还有 `pnpm/setup`，选哪个以 pnpm.io/ci 当前文档为准 |
+| 命令           | 约定行为                            |
+| -------------- | ----------------------------------- |
+| `format:check` | 只检查格式，不修复                  |
+| `lint`         | 全量执行质量规则，明确 warning 政策 |
+| `typecheck`    | 使用项目配置检查类型                |
+| `test:unit`    | 一次性单测，非 watch 模式           |
+| `build`        | 生产构建，输出 `dist/`              |
 
----
+`test:unit` 的示例命令是 `vitest run --maxWorkers=2`；并行数应根据实际 runner 的 CPU 和内存调整。构建器有自己的 worker 池，Node 堆上限不能替代并行数控制。
 
-## 二、一条可复制的现代前端 CI
+## 二、先用一条完整工作流建立基线
+
+示例文件：`.github/workflows/frontend-ci.yml`。约定默认分支为 `main`、Node 主版本为 24、依赖由 npm 和 `package-lock.json` 管理；项目采用其他名称或运行时时同步调整。Actions 的 v5/v4 是本文选定的示例坐标，不声称为最新主版本；自托管runner要满足各Action的运行时要求。安全要求较高的仓库应固定经过核验的完整commit SHA，并通过依赖机器人更新。
 
 ```yaml
-# .github/workflows/ci.yml
-name: CI
+name: Frontend CI
 
 on:
-  pull_request:            # 所有 PR 触发（不写 branches = 全部分支）
+  pull_request:
   push:
-    branches: [main]       # main 上的直接推送也跑，防止绕过 PR 的提交漏检
+    branches: [main]
+  merge_group:
 
-# 同分支新提交进来自动取消还在跑的旧 run：
-# 省 runner 时长，也避免"结果过期"的旧检查盖在最新提交上
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
-# 最小权限：GITHUB_TOKEN 默认权限收紧为只读，
-# 只有真正需要写的 job（如部署 Pages）单独放开
 permissions:
   contents: read
 
+concurrency:
+  group: frontend-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  quality:                 # ① 静态质量：lint + 类型检查（最快失败）
+  quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "true"
+      HUSKY: "0"
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6    # 自动读 package.json 的 packageManager 字段装 pnpm
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@v5
         with:
-          node-version: 26
-          cache: pnpm        # 缓存 pnpm 下载缓存，key 自动挂到 pnpm-lock.yaml 的 hash
-
-      - run: pnpm install --frozen-lockfile   # 严格按 lockfile 装：lock 与 package.json 不同步直接失败
-
-      - run: pnpm lint        # 命令入口与本地完全一致（见 ESLint 篇「本地能过 CI 挂」）
-      - run: pnpm typecheck   # tsc --noEmit：类型门禁不依赖构建工具转译
-
-  test:                    # ② 单测（与 quality 并行跑，互不阻塞）
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
+          persist-credentials: false
+      - uses: actions/setup-node@v5
         with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test -- --coverage   # 覆盖率产物上传，PR 页可查
-      - uses: actions/upload-artifact@v7
-        if: always()                   # 失败也要留证据（coverage/日志）；v4+ 不可覆盖
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check formatting
+        run: npm run format:check
+      - name: Lint
+        run: npm run lint
+      - name: Check types
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm run test:unit
+      - name: Build
+        run: npm run build
+      - name: Store checked artifact
+        uses: actions/upload-artifact@v4
         with:
-          name: coverage
-          path: coverage/
+          name: frontend-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
           retention-days: 7
-
-  build:                   # ③ 构建（等 quality + test 都过才跑，省算力）
-    needs: [quality, test]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v6
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: dist-${{ github.sha }}   # v4 起 artifact 不可覆盖，带 sha 保证唯一
-          path: dist/
-
-  deploy:                  # ④ 部署：仅 main 成功后
-    needs: build
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write         # Pages 部署需要这三个权限，其他 job 不给
-      id-token: write
-      contents: read
-    environment:
-      name: github-pages
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist-${{ github.sha }}
-          path: dist/
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: dist/
-      - uses: actions/deploy-pages@v5
 ```
 
-**结构要点**：job 按失败速度分层（lint 秒级 → test 分钟级 → build → deploy），`needs` 只做必要串联——quality 和 test 并行，别串成一条线白等。
+为什么这样配置：
 
----
+- PR 和主分支检查都保留；启用 merge queue 时还需要 `merge_group`，否则合并队列可能等不到检查。
+- 同一 PR 的新提交取消旧检查，避免旧结果浪费资源；**生产部署**的并发策略另行设计，不能无条件中断已开始的发布。
+- `npm ci` 根据锁文件安装，清理现有 `node_modules`；清单与锁文件不一致应失败，不能偷偷重新解析。
+- `setup-node` 的 npm 缓存主要复用包下载缓存，不代表已经安装好 `node_modules`。
+- `HUSKY=0` 避免 CI 再执行本地 Hook，所有必需检查在工作流中显式运行。
+- `pull_request` 默认检出的通常是测试合并提交；记录实际 `github.sha`，不要把它混同于 PR 分支头。
+- `if-no-files-found: error` 防止“构建脚本成功但目录不对”时上传空制品。
 
-## 三、提速三板斧
+参考：[npm ci](https://docs.npmjs.com/cli/v11/commands/npm-ci)、[setup-node](https://github.com/actions/setup-node)、[工作流事件](https://docs.github.com/en/actions/writing-workflows/choosing-when-your-workflow-runs/events-that-trigger-workflows)、[upload-artifact](https://github.com/actions/upload-artifact)。
 
-### 3.1 缓存分两类，别混
+## 三、让检查真正阻止合并
 
-| 类型 | 工具 | 缓存什么 | key 挂什么 |
-| --- | --- | --- | --- |
-| 包管理器下载缓存 | `setup-node` 的 `cache: pnpm` | 全局下载缓存 | lockfile hash（自动） |
-| **安装后的 node_modules** | `actions/cache@v6` 手动 | 整个 node_modules | lockfile hash + runner OS |
-| 二进制大件 | `actions/cache@v6` | Playwright 浏览器（`~/.cache/ms-playwright`） | playwright 版本号 |
+在仓库规则中要求 PR、评审和 `quality` 对应的状态检查，确认管理员与机器人是否可以绕过。使用唯一且稳定的检查名称，避免多个工作流同名造成歧义。
+
+验收至少包括：故意让 lint 失败、取消运行、只修改文档、更新 PR 分支、进入合并队列。逐项观察能否合并，不能只读 YAML 推断。工作流 `paths` 过滤与 job `if` 跳过的状态语义不同，见 [必需检查排障](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)。
+
+## 四、拆分并行 job 时不要漏掉结果聚合
+
+项目变大后，可将 lint、typecheck、unit、build 拆成独立 job；每个 job 需自己的 checkout 和安装，或者明确消费上游制品。一个统一门禁 job 可等待所有必需任务，但必须显式判定各任务结果。
 
 ```yaml
-# Playwright 浏览器缓存示例：不缓存的话每个 run 要下载几百 MB 浏览器
-- uses: actions/cache@v6
-  with:
-    path: ~/.cache/ms-playwright
-    key: playwright-${{ hashFiles('pnpm-lock.yaml') }}   # 依赖没变就复用浏览器
-- run: pnpm exec playwright install --with-deps chromium  # --with-deps 连系统库一起装
+# 局部示意：与同一工作流中的 lint、typecheck、unit、build 配套
+quality-gate:
+  if: ${{ always() }}
+  needs: [lint, typecheck, unit, build]
+  runs-on: ubuntu-latest
+  steps:
+    - name: Require all checks to succeed
+      env:
+        LINT_RESULT: ${{ needs.lint.result }}
+        TYPE_RESULT: ${{ needs.typecheck.result }}
+        UNIT_RESULT: ${{ needs.unit.result }}
+        BUILD_RESULT: ${{ needs.build.result }}
+      run: |
+        test "$LINT_RESULT" = success
+        test "$TYPE_RESULT" = success
+        test "$UNIT_RESULT" = success
+        test "$BUILD_RESULT" = success
 ```
 
-### 3.2 并发取消（第二节已配）
+这是 `jobs` 下的片段，不能单独作为完整工作流。`always()` 只保证有机会执行；不检查 `needs.*.result` 就直接 `echo passed`，会把失败或跳过掩盖成绿灯。
 
-不配 `concurrency` 时，连续 push 会排成"每提交一跑"的长队——这是新手仓库 CI 排队 30 分钟的头号原因。
+## 五、缓存与 affected 的正确性
 
-### 3.3 失败前置 + 分层
+| 对象               | 可以复用什么                 | 必须考虑的失效输入                   |
+| ------------------ | ---------------------------- | ------------------------------------ |
+| npm 下载缓存       | 已下载包                     | OS、工具版本、lockfile               |
+| 构建缓存           | 编译与打包结果               | 源码、依赖、配置、公开构建参数、平台 |
+| 类型感知 lint 结果 | 需谨慎，跨文件类型会影响结果 | 类型图、配置、所有相关依赖           |
+| 发布制品           | 某一次确定构建的输出         | 不应被其他构建覆盖                   |
 
-贵的步骤放后面（build/E2E），便宜的放前面（lint）；E2E 只在 main 和关键 PR 跑，全量 E2E 每提交一跑是时间黑洞。
+Monorepo 的 affected 不是 `git diff` 路径列表：改动基础包还要检查反向依赖它的应用。比较基线要从真实目标分支确定，历史不足时先获取所需历史；共享配置或依赖锁变更可直接全量。优化的验收方法是把 affected 与全量结果对照，保留周期性全量运行。
 
----
+## 六、PR 代码与部署凭据的边界
 
-## 四、Monorepo 的流水线
+PR 内容是不可信输入：脚本、依赖安装生命周期和 Action 参数都可能执行代码。普通 `pull_request` 检查使用最小权限，不向来自 fork 的代码发生产凭据。不要在拥有高权限的 `pull_request_target` 中 checkout 并执行贡献者的代码。来自 PR 标题、分支名等文本应通过环境变量传给脚本并正确引用，不直接拼进 shell 源码。
 
-详见 [Monorepo实战指南](./Monorepo实战指南.md)，这里只讲 CI 视角的两件事：
+部署建议放在受保护主分支或审批环境，使用短期身份或平台凭据配置；只下载当前可信构建产生的制品，并核对 run、commit 与制品对应关系。预览环境不应复用生产写权限。参考：[GitHub Actions 安全使用](https://docs.github.com/en/actions/reference/security/secure-use)。
 
-1. **affected 判定**：全仓构建改成"只构建被改动影响的包"。Turborepo `turbo run build --filter=...[origin/main]` 或 Nx `nx affected`。PR 里 diff 基线取 `github.event.pull_request.base.sha`。
-2. **远程缓存**：`TURBO_TOKEN`/`TURBO_TEAM` 存 secrets，命中缓存的包跳过构建——monorepo CI 提速最猛的一招。
+## 七、部署 job 如何拿到同一份 dist
 
----
+部署 job 使用 `needs: quality` 后，仍需 `actions/download-artifact` 下载 `frontend-${{ github.sha }}`。没有 download 或其他制品传递步骤，第二个 runner 上不会凭空出现 `dist/`。部署动作的具体命令取决于对象存储/CDN 平台，不能用一个不存在的 `npm run deploy` 假装已经完整接通。
 
-## 五、E2E 分片
+发布先上传资源，再切入口；保存 release 与 source map 映射，失败时恢复旧入口。需要跨环境复用同一制品时，把可变的公开配置移至运行时读取；客户端产物中不应包含凭据。详见 [发布策略](./构建产物分析与发布策略.md)。
 
-```yaml
-  e2e:
-    strategy:
-      fail-fast: false            # 一个分片挂了其他分片照常跑完，方便看全貌
-      matrix:
-        shard: [1, 2, 3, 4]       # 4 台 runner 并行，各跑 1/4 用例
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      # …node/pnpm/install 同上…
-      - run: pnpm exec playwright test --shard=${{ matrix.shard }}/4
-```
+## 八、排障与练习
 
----
+**练习：故意删掉 build 产出的目录，检查 upload 是否失败；再让 unit 失败，确认聚合门禁不会变绿。**
 
-## 六、坑表
+观察记录：
 
-| 坑 | 原因 | 解法 |
-| --- | --- | --- |
-| **checkout/setup-node 报 node20 弃用警告** | runner 已默认 Node 24 runtime 且 node20 已移除，旧主版本 action 还钉在 node20 | 升到当前主版本（checkout v7 / setup-node v7，见版本坐标表） |
-| **`npm ci` 直接失败** | 没有 lockfile，或 lock 与 package.json 不同步 | lock 文件必须提交；pnpm 用 `--frozen-lockfile` 同理 |
-| **pnpm 找不到 / 版本不对** | 还在用 corepack（Node 25+ 已移除） | `pnpm/action-setup@v6` + package.json `packageManager` 字段锁版本 |
-| **缓存 key 写错导致永远 miss** | `hashFiles('package-lock.json')` 但项目用 pnpm | key 的 hashFiles 一定要对准**实际用的** lockfile |
-| **artifact 同名上传失败** | upload-artifact v4 起 artifact 不可变、不可覆盖 | 名字带唯一后缀（如 `dist-${{ github.sha }}`） |
-| **fork PR 拿不到 secrets** | GitHub 安全设计：fork 的 PR 默认无 secrets | 需要 secrets 的检查放 `pull_request_target` 要极其谨慎（可执行恶意代码）；常规做法是 fork PR 只跑无 secrets 检查 |
-| **旧 run 和新 run 结果打架** | 没配 concurrency，慢任务跑完时提交已经更新 | `concurrency` + `cancel-in-progress` |
-| **deploy job 报 403** | Pages 类部署缺 `pages: write`/`id-token: write` 权限 | job 级 `permissions` 单独放开（最小权限原则） |
-| **本地能过 CI 挂** | Node 版本、lockfile、缓存不一致 | Node 版本用 engines/管理器锁死；命令入口统一（`npm run lint` 而非裸 `eslint .`） |
+> （在此填写）
+> **问题：为什么缓存命中后仍要 npm ci？**
 
----
+答案填写：
 
-## 七、面试口径
-
-**问：你们的前端 CI 是怎么设计的？**
-> 按"失败速度"分层：lint + 类型检查最先、单测并行、构建串在其后、部署只在 main。配并发取消避免旧 run 排队；包管理器缓存挂 lockfile hash，浏览器二进制单独缓存。monorepo 场景加 affected 判定和远程缓存。
-
-**问：怎么把 30 分钟的 CI 压到 5 分钟？**
-> 顺序通常是：并发取消砍排队 → 缓存（依赖 + node_modules + 浏览器）→ 失败前置（lint 秒级失败不再等 test/build）→ E2E 分片并行 → monorepo 只构建 affected 包 → 远程缓存命中直接跳过。
-
-**问：GITHUB_TOKEN 的权限怎么管？**
-> workflow 顶上 `permissions: contents: read` 全局最小化，个别需要写的 job（部署、发布）单独放开对应权限；fork PR 默认拿不到 secrets，不要用 `pull_request_target` 绕——那等于对恶意 PR 开门。
-
----
-
-## 八、相关链接
-
-- [CI/CD 持续集成与部署](./CI-CD持续集成与部署.md) — 概念层：CI/CD 区别、平台对比、npm ci vs install
-- [ESLint-FlatConfig与规范流水线](./ESLint-FlatConfig与规范流水线.md) — lint 层配置与 Oxlint 双跑
-- [性能CI卡口与性能预算](./性能CI卡口与性能预算.md) — 性能向卡口：预算、size-limit、Lighthouse CI
-- [前端测试体系与质量门禁](./前端测试体系与质量门禁.md) — 测试分层与门禁
-- [Monorepo实战指南](./Monorepo实战指南.md) — affected 判定与 Turborepo 远程缓存
-- 官方文档：https://docs.github.com/actions ；setup-node：https://github.com/actions/setup-node
+> （在此填写）
+> 核对要点：下载缓存不等于已安装依赖树；安装还涉及链接、平台选择和生命周期；锁文件与清单仍需核验。

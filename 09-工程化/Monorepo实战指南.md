@@ -1,412 +1,111 @@
-# Monorepo 实践：pnpm workspace + Turborepo
+# Monorepo实战指南
 
-> 更新时间：2026-03 | 工具版本：pnpm 9.x / Turborepo 2.x
+Monorepo 将多个包放进同一仓库，使跨包变更可在一个提交中表达；它不自动消除边界，也不要求所有包同版本发布。判断是否采用，应看共享代码、协作与权限需求，而不是团队人数的固定阈值。
 
----
+## 一、先有包图，再有任务图
 
-## 一、什么是 Monorepo？
+包图由 dependencies、devDependencies、peerDependencies 与 workspace 关系描述；任务图在此基础上表示“先构建依赖，再执行当前任务”。目录临近不代表依赖正确，源码直接跨包相对 import 还可能绕过公开契约。
 
-```
-Monorepo（单仓库）：多个项目/包放在同一个 Git 仓库中管理。
+```text
+apps/web → packages/ui → packages/tokens
+        → packages/data
 
-对比 Polyrepo（多仓库）：
-  Polyrepo: projectA/ (repo1)  projectB/ (repo2)  shared/ (repo3)
-  Monorepo: my-monorepo/
-               ├── apps/
-               │   ├── web/       ← 前端应用
-               │   └── admin/     ← 后台应用
-               └── packages/
-                   ├── ui/        ← 共享组件库
-                   ├── utils/     ← 共享工具函数
-                   └── types/     ← 共享类型定义
+任务示例：tokens#build → ui#build → web#build
 ```
 
-### 优势 vs 劣势
+`dependsOn: ["^build"]` 表达依赖包先 build，`["build"]` 表达同一包的 build。是否需要依赖构建取决于消费源码还是消费 dist；两种模式不能混着配置。
 
-| 维度     | Monorepo 优势         | Monorepo 劣势        |
-| -------- | --------------------- | -------------------- |
-| 代码共享 | 直接 import，无需发包 | 仓库体积大，clone 慢 |
-| 原子提交 | 跨包改动一次 commit   | 权限控制复杂         |
-| 依赖管理 | 统一版本，避免不一致  | 初始配置复杂         |
-| 构建缓存 | Turborepo 智能缓存    | 需要专门工具支持     |
-| CI/CD    | 统一流水线            | 需要按变更范围拆分   |
-
----
-
-## 二、pnpm workspace 搭建
-
-### 2.1 目录结构
-
-```
-my-monorepo/
-├── pnpm-workspace.yaml      ← 关键配置
-├── package.json             ← 根 package.json
-├── turbo.json               ← Turborepo 配置
-├── tsconfig.base.json       ← 公共 TS 配置
-├── .npmrc                   ← pnpm 配置
-├── apps/
-│   ├── web/                 ← Vite + React 应用
-│   │   ├── package.json
-│   │   └── vite.config.ts
-│   └── admin/
-│       └── package.json
-└── packages/
-    ├── ui/                  ← 共享 UI 组件
-    │   └── package.json
-    ├── utils/               ← 工具函数
-    │   └── package.json
-    └── tsconfig/            ← 共享 tsconfig
-        └── package.json
-```
-
-### 2.2 pnpm-workspace.yaml
+## 二、最小 workspace 与依赖协议
 
 ```yaml
-# pnpm-workspace.yaml（根目录）
+# pnpm-workspace.yaml
 packages:
-  - "apps/*"
-  - "packages/*"
-  # 如有更深层嵌套：
-  # - 'packages/**'
-```
-
-### 2.3 根 package.json
-
-```json
-{
-  "name": "my-monorepo",
-  "private": true,
-  "scripts": {
-    "dev": "turbo dev",
-    "build": "turbo build",
-    "test": "turbo test",
-    "lint": "turbo lint",
-    "type-check": "turbo type-check",
-    "changeset": "changeset",
-    "version-packages": "changeset version",
-    "release": "turbo build && changeset publish"
-  },
-  "devDependencies": {
-    "@changesets/cli": "^2.27.0",
-    "turbo": "^2.0.0",
-    "typescript": "^5.4.0"
-  },
-  "engines": {
-    "node": ">=18.0.0",
-    "pnpm": ">=9.0.0"
-  },
-  "packageManager": "pnpm@9.0.0"
-}
-```
-
-### 2.4 .npmrc 配置
-
-```ini
-# .npmrc
-# 提升所有包到根 node_modules（解决部分工具找不到依赖的问题）
-# shamefully-hoist=true  ← 不推荐，会丢失 pnpm 的隔离优势
-
-# 推荐：按需提升
-public-hoist-pattern[]=*eslint*
-public-hoist-pattern[]=*prettier*
-public-hoist-pattern[]=*typescript*
-```
-
----
-
-## 三、包之间的相互依赖
-
-### 3.1 packages/ui/package.json
-
-```json
-{
-  "name": "@my/ui",
-  "version": "0.1.0",
-  "private": false,
-  "exports": {
-    ".": {
-      "import": "./src/index.ts",
-      "require": "./dist/index.cjs"
-    },
-    "./button": "./src/components/Button.tsx"
-  },
-  "scripts": {
-    "build": "tsup src/index.ts --format esm,cjs --dts",
-    "dev": "tsup src/index.ts --format esm,cjs --dts --watch"
-  },
-  "devDependencies": {
-    "react": "^18.3.0",
-    "tsup": "^8.0.0"
-  },
-  "peerDependencies": {
-    "react": ">=18.0.0"
-  }
-}
-```
-
-### 3.2 apps/web 引用 @my/ui
-
-```bash
-# 在 apps/web 目录安装内部包
-pnpm add @my/ui --filter web
-
-# 或者从根目录指定
-pnpm add @my/ui --filter web
+  - apps/*
+  - packages/*
 ```
 
 ```json
-// apps/web/package.json
 {
   "name": "web",
+  "private": true,
   "dependencies": {
-    "@my/ui": "workspace:*" // ← workspace 协议，始终用最新本地版本
+    "@notes/ui": "workspace:*"
   }
 }
 ```
 
-```typescript
-// apps/web/src/App.tsx
-import { Button } from "@my/ui"; // 直接引用本地包，TypeScript 类型完整
-```
+`workspace:` 要求解析到满足约束的工作区包，不是“永远跟随某个远端最新版本”。发布时 pnpm 可将该协议转换为消费者能理解的版本范围；`workspace:*`、`workspace:^` 和 `workspace:~` 的转换语义不同。参考：[pnpm workspace](https://pnpm.io/workspaces)。
 
-### 3.3 workspace 协议说明
+不要默认开启全量 hoist 解决缺依赖：先补正确声明，只有明确工具兼容问题再定向处理。链接和 peer 机制见 [依赖治理](./包管理与依赖治理.md)。
 
-```
-"workspace:*"   ← 始终使用工作区最新版本（开发推荐）
-"workspace:^"   ← semver 兼容版本
-"workspace:~"   ← 补丁版本
-"1.0.0"        ← 固定版本（发布到 npm 前用 changeset 替换）
-```
+## 三、源码消费与构建产物消费
 
----
+| 方式                           | 好处                 | 需要付出的代价                       |
+| ------------------------------ | -------------------- | ------------------------------------ |
+| workspace 直接消费 TS/TSX 源码 | 开发反馈直接         | 所有消费者必须会编译，并共享兼容假设 |
+| 消费 dist 与声明文件           | 包边界更接近真实发布 | 上游需要先构建、watch 与输出管理     |
 
-## 四、Turborepo 配置与缓存
+公开 npm 包的 exports 不应偶然指向消费者无法加载的源码。React 组件库需声明 peer 并 external 对应运行时；类型入口、ESM/CJS 条件与最低运行版本要一并验证。不要让 import 走源码、require 走旧 dist 而没有明确设计。
 
-### 4.1 turbo.json（Turborepo 2.x 语法）
+## 四、Turborepo 缓存是输入到输出的映射
+
+下面是使用 dist 消费模式的教学配置。依赖包必须确实提供 build，test/lint 等命令由各包定义。
 
 ```json
 {
   "$schema": "https://turbo.build/schema.json",
+  "globalDependencies": ["tsconfig.base.json", "eslint.config.mjs"],
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "package.json", "tsconfig.json"],
-      "outputs": ["dist/**", ".next/**", "build/**"],
-      "cache": true
+      "outputs": ["dist/**"]
     },
-    "dev": {
+    "typecheck": {
       "dependsOn": ["^build"],
-      "cache": false,
-      "persistent": true
+      "outputs": []
     },
+    "lint": { "outputs": [] },
     "test": {
       "dependsOn": ["^build"],
-      "inputs": ["src/**", "test/**"],
-      "outputs": ["coverage/**"],
-      "cache": true
+      "outputs": ["coverage/**"]
     },
-    "lint": {
-      "inputs": ["src/**", ".eslintrc*"],
-      "outputs": [],
-      "cache": true
-    },
-    "type-check": {
-      "dependsOn": ["^build"],
-      "inputs": ["src/**", "tsconfig.json"],
-      "outputs": [],
-      "cache": true
-    }
-  },
-  "globalEnv": ["NODE_ENV", "CI"]
-}
-```
-
-**关键字段说明：**
-
-- `dependsOn: ["^build"]`：先构建依赖包再构建自己（`^` 表示上游依赖）
-- `dependsOn: ["build"]`：同一包的 build 任务先完成
-- `cache: true`：输入文件 hash 不变则跳过执行，直接用缓存
-- `persistent: true`：长期运行的任务（如 dev server）
-
-### 4.2 Turborepo 缓存原理
-
-```
-首次构建：
-  Input hash = hash(源文件 + 环境变量 + 依赖版本)
-  执行任务 → 产生输出 → 缓存 (hash → output)
-
-二次构建（输入未变）：
-  Input hash 相同 → 直接还原缓存输出 → 跳过执行
-
-Remote Cache（团队共享缓存）：
-  本地缓存 miss → 查远程缓存（Vercel / 自建）
-  → 命中则下载输出，跳过本地构建
-```
-
-### 4.3 常用命令
-
-```bash
-# 构建所有包（并行，自动处理依赖顺序）
-pnpm turbo build
-
-# 只构建特定包及其依赖
-pnpm turbo build --filter=web
-
-# 只构建特定包（不含上游依赖）
-pnpm turbo build --filter=web^...  # 不包含依赖
-pnpm turbo build --filter=...web   # 包含依赖
-
-# 强制跳过缓存重新构建
-pnpm turbo build --force
-
-# 查看任务依赖图
-pnpm turbo build --graph
-
-# 并行开发（所有 packages/apps 同时 dev）
-pnpm turbo dev
-```
-
----
-
-## 五、TypeScript 配置共享
-
-### 5.1 packages/tsconfig/package.json
-
-```json
-{
-  "name": "@my/tsconfig",
-  "private": true,
-  "files": ["base.json", "react.json", "nextjs.json"]
-}
-```
-
-### 5.2 packages/tsconfig/base.json
-
-```json
-{
-  "$schema": "https://json.schemastore.org/tsconfig",
-  "compilerOptions": {
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
-    "strict": true,
-    "skipLibCheck": true,
-    "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true,
-    "isolatedModules": true,
-    "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
-    "resolveJsonModule": true
+    "dev": { "cache": false, "persistent": true }
   }
 }
 ```
 
-### 5.3 apps/web/tsconfig.json（继承公共配置）
+此例保留默认文件输入，避免手写 `inputs: ["src/**"]` 时漏掉配置、资源和生成输入。确需自定义时考虑 `$TURBO_DEFAULT$` 以及所有额外输入。公开构建参数进入 env 输入；秘密不得写入缓存产物。outputs 只列可重建输出，不能把整个工作区当缓存包。
 
-```json
-{
-  "extends": "@my/tsconfig/react.json",
-  "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./src/*"]
-    }
-  },
-  "include": ["src"],
-  "exclude": ["node_modules", "dist"]
-}
-```
+缺失输入可能导致**错误命中旧缓存**，而非单纯“没有利用缓存”。缺失 outputs 则可能重放成功日志但缺少需要的制品。远程缓存还涉及谁可读写、如何防不可信任务污染结果。参考：[Turborepo 缓存](https://turborepo.com/docs/crafting-your-repository/caching)、[配置](https://turborepo.com/docs/reference/configuration)。
 
----
+## 五、选择包时看清省略号方向
 
-## 六、版本管理：Changesets
+Turborepo 的过滤中，`web...` 表示 web 及其依赖，`...web` 表示 web 及依赖它的包；`^` 可从相应集合排除自身。最终执行任务还受 dependsOn 扩展，因此“选择哪些包”与“最终运行哪些任务”不同。
 
-```bash
-# 安装
-pnpm add -D @changesets/cli -w  # -w 安装到根 workspace
+使用 `--dry=json` 或任务图先检查集合，再运行。CPU、内存和外部服务资源决定合理并行度；给执行器设置 `--concurrency`，不要按宿主机器显示的核心数无上限放大。参考：[Turborepo run](https://turborepo.com/docs/reference/run)。
 
-# 初始化
-pnpm changeset init
+## 六、共享配置要保留环境差异
 
-# 开发完成后，记录变更（交互式）
-pnpm changeset
-# → 选择受影响的包
-# → 选择版本类型（patch/minor/major）
-# → 写变更说明
+根 tsconfig 只放真正通用的选项；浏览器应用、Node 服务和库声明产出分别扩展。`paths` 不是自动发布的解析能力，Project References 则需明确输出和构建顺序。
 
-# CI 自动升版本并发布
-pnpm changeset version   # 更新 package.json 版本
-pnpm changeset publish   # 发布到 npm
-```
+共享 ESLint Flat Config 可以作为包导出组合，但 ESLint 10 的查找起点和每个包的 files/globals/类型项目范围仍需验证。修改共享配置时对受影响包全量运行，不能仅检查配置文件本身。
 
----
+## 七、版本与发布
 
-## 七、常见问题与最佳实践
+Changesets 记录哪些包发生何种语义变更，再由 version 更新版本和变更记录，publish 发布已验证产物。fixed/linked 是发布策略选择，不应为了“所有版本看起来整齐”强制统一。
 
-### Q1：pnpm monorepo 中如何只安装某个包的依赖？
+发包前在干净消费者中安装实际 tarball，验证 exports、types、peer 与运行结果；workspace 链接成功不能证明 npm 包完整。共享依赖升级后，affected 要检查反向依赖消费者。
 
-```bash
-pnpm install --filter web       # 只安装 web 应用的依赖
-pnpm add lodash --filter @my/utils  # 给 @my/utils 添加依赖
-pnpm add -D vitest --filter web     # 给 web 添加开发依赖
-pnpm add react --filter web --filter admin  # 给多个包添加
-```
+## 八、复述与实验
 
-### Q2：为什么 Turborepo 没有利用缓存？
+**实验：修改一个只被 build 读取的配置文件，确认缓存失效；再修改基础包接口，观察消费者 typecheck 是否运行。**
 
-常见原因：
+结果记录：
 
-1. `inputs` 没有覆盖所有影响构建的文件
-2. 环境变量没有加到 `globalEnv`
-3. 输出目录没有在 `outputs` 中声明（导致缓存还原失败）
+> （在此填写）
+> **问题：为什么 monorepo 原子提交不等于原子发布？**
 
-```json
-// 检查 turbo.json 配置是否完整
-{
-  "tasks": {
-    "build": {
-      "inputs": ["src/**", "package.json", "tsconfig.json", "vite.config.ts"],
-      "outputs": ["dist/**"],
-      "env": ["VITE_API_URL"] // 包级环境变量
-    }
-  }
-}
-```
+答案填写：
 
-### Q3：如何处理 monorepo 中的 ESLint 配置共享？
-
-```bash
-# packages/eslint-config/package.json
-# { "name": "@my/eslint-config" }
-
-# apps/web/.eslintrc.js
-module.exports = {
-  extends: ['@my/eslint-config'],
-};
-```
-
-### Q4：开发时如何让 TypeScript 识别工作区包？
-
-```json
-// 使用 "exports" + "moduleResolution": "bundler"
-// packages/ui/package.json
-{
-  "exports": {
-    ".": {
-      "import": "./src/index.ts" // 开发时直接指向 TS 源文件
-    }
-  }
-}
-```
-
----
-
-## 面试快答
-
-**Q：Monorepo 和 Polyrepo 怎么选？** 团队 >= 3人且有共享代码/组件的场景推荐 Monorepo；独立项目团队、权限需要严格隔离时选 Polyrepo。
-
-**Q：pnpm workspace 的核心优势是什么？** ① 比 npm/yarn workspace 更严格的依赖隔离（无幽灵依赖）；② 软链接实现零拷贝，节省磁盘空间；③ 安装速度快（并行 + 全局内容寻址缓存）。
-
-**Q：Turborepo 如何加速 CI/CD？** 通过 hash 缓存 + Remote Cache：输入文件不变则跳过构建。A 提交没改 UI 包 → UI 包构建命中缓存，直接复用结果。团队共用远程缓存，B 的 CI 直接用 A 构建好的产物。
+> （在此填写）
+> 核对：多个包、应用、CDN 和用户页面的上线时刻不同，需要兼容窗口和发布编排。

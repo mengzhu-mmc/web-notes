@@ -1,4 +1,4 @@
-# Performance API 全解
+# Performance-API全解
 
 > 浏览器性能数据的唯一真实来源：从 entryType 家族、Navigation/Resource Timing，到 User Timing、Element Timing、LoAF 与 Server Timing，最后组装成一套可上线的采集器
 
@@ -486,8 +486,8 @@ console.table(protocols);
 这是实战**必踩**的坑。出于隐私考虑（防止通过耗时侧信道探测用户网络与缓存状态），跨域资源默认只暴露 `name` / `startTime` / `duration` / `responseEnd` / `initiatorType` 等最基础信息，其余细粒度字段全部被置 0：
 
 ```js
-// 一个未配置 TAO 的跨域 CDN 资源，读出来是这样：
-{
+// 一个未配置 TAO 的跨域 CDN 资源，观测结果示例：
+const timingExample = {
   name: "https://cdn.other.com/lib.js",
   startTime: 320.5,
   duration: 180.2,          // ✅ 总耗时可见
@@ -830,7 +830,7 @@ observe("element", (entry) => {
 | 场景 | 为什么 LCP 不够 |
 | --- | --- |
 | 首屏主图不是最大元素 | 电商页面顶部 banner 是业务核心，但页面下方有一张更大的详情长图抢走了 LCP 归属 |
-| 关键数字（价格、余额） | 文本块小，永远不会成为 LCP，但用户看不到价格就等于页面没加载完 |
+| 关键数字（价格、余额） | 小文本未必成为LCP候选中的最大元素，但其业务可见性仍值得单独测量 |
 | 多个关键元素要分别定 SLA | LCP 只有一个值，无法回答「标题什么时候出来、价格什么时候出来」 |
 | LCP 被骨架屏/占位图污染 | 骨架屏大块占位被判为 LCP，真实内容渲染时间反而丢了 |
 | 视频封面（poster） | poster 可能不参与 LCP 竞争，但它就是用户看到的第一帧 |
@@ -1662,7 +1662,7 @@ LoAF 把观测单位从「任务」升级为「动画帧」，包含帧内所有
 - [前端性能优化全景](./前端性能优化全景.md) — 优化手段总览，第一章的指标采集在本篇有系统化展开
 - [大量 DOM 节点优化方案](./大量DOM节点优化方案.md) — 长任务与强制同步布局的具体治理
 - [页面渲染流程与优化](../浏览器原理/渲染/页面渲染流程与优化.md) — 理解 LoAF 里 Style / Layout 阶段的前置知识
-- [缓存机制](../浏览器原理/缓存/缓存机制.md) — 强缓存与协商缓存，对应本篇的体积字段判定
+- [缓存机制](../浏览器原理/缓存/HTTP缓存机制.md) — 强缓存与协商缓存，对应本篇的体积字段判定
 - [HTTP 请求头与响应头](../HTTP协议/HTTP请求头与响应头.md) — `Timing-Allow-Origin` 与 `Server-Timing` 所属的头部体系
 - [第 04 讲：首屏时间指标采集方法](../课程笔记/性能优化/第04讲：首屏时间指标采集方法.md) — 该篇使用的是已废弃的 `performance.timing`，字段对照见本篇第三章
 - [React 性能优化指南](../../05-React/React性能优化指南.md) — 配合 User Timing 做组件级耗时归因

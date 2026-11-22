@@ -1,188 +1,68 @@
-# CI/CD 持续集成与部署
+# CI-CD持续集成与部署
 
-> 前端面试工程化方向高频考点
+CI/CD 的核心是把源码、检查结果和可发布制品连接起来，使每次交付可重复、可追溯、可回退。工作流语法统一维护在 [GitHub Actions 实战](./GitHub-Actions前端流水线实战.md)，本文只解释模型和决策。
 
----
+## 一、持续集成、持续交付、持续部署
 
-## 一、核心概念
+**持续集成**要求频繁集成小批变更，并自动检查集成结果；不是只在功能分支上“跑过一次测试”。**持续交付**让系统持续处于可发布状态，生产发布可以保留人工决策；**持续部署**让符合条件的变更自动进入生产。
 
-### CI — 持续集成（Continuous Integration）
-
-**每次代码提交，自动跑一遍"质量检查流水线"。**
-
-```
-开发者 push 代码
-    ↓
-触发 CI 流程：
-  1. 安装依赖（npm install）
-  2. 代码检查（ESLint / TypeScript 类型检查）
-  3. 单元测试（Jest / Vitest）
-  4. 构建（npm run build）
-  5. ✅ 全通过 → 允许合并
-     ❌ 有失败 → 阻止合并，通知开发者
+```mermaid
+flowchart LR
+  A[源码与依赖锁定] --> B[静态检查与行为验证]
+  B --> C[构建不可变制品]
+  C --> D[预览或测试环境]
+  D --> E[发布决策]
+  E --> F[灰度与全量]
+  F --> G[观测与回滚]
 ```
 
-**目的**：早发现问题，防止"坏代码"进主干。
+“测试通过”与“允许合并”之间需要必需检查和分支保护，“允许合并”与“允许发布”之间需要发布策略。CI 可以提供这些策略的证据，但 YAML 中存在一项检查并不自动产生约束。参考：[GitHub Actions 工作流](https://docs.github.com/en/actions/writing-workflows/about-workflows)、[受保护分支](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)。
 
----
+## 二、用依赖图设计流水线
 
-### CD — 持续交付 / 持续部署（Continuous Delivery / Deployment）
+独立的 lint、类型检查和单测可以并行；需要构建产物的检查在构建后执行；部署只能消费已经通过检查的制品。拆成多个 job 会增加环境初始化和依赖安装成本，小项目未必比单 job 更快。
 
-```
-CI 通过后
-    ↓
-持续交付（Delivery）：自动打包好，等人工点"发布"按钮
-持续部署（Deployment）：完全自动，直接推到生产环境
-```
+关键约束：
 
-|          | 持续交付           | 持续部署               |
-| -------- | ------------------ | ---------------------- |
-| 最后一步 | **手动触发**       | **全自动**             |
-| 适用场景 | 需要审批、灰度发布 | 快速迭代、自动化程度高 |
+- 每个 job 的文件系统默认独立，`needs` 只建立执行依赖，不传输 `dist/`。
+- 依赖缓存用于提速；制品用于明确传递一次构建的结果。二者用途不同。
+- 主分支继续发布时，必须能够定位到 commit、lockfile、工具版本和制品标识。
+- 重跑部署应复用同一制品；重新构建会引入环境与依赖变化，得到的不一定是同一份内容。
 
----
+参考：[工作流制品](https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts)、[依赖缓存](https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows)。
 
-## 二、前端典型 CI/CD 流程
+## 三、增量优化成立的前提
 
-```
-feature 分支 push
-    ↓
-GitHub Actions / Jenkins / GitLab CI
-    ↓
-lint + type check + test + build
-    ↓
-构建产物（dist/）
-    ↓
-部署到 CDN / OSS / Nginx
-    ↓
-冒烟测试 / E2E 测试（可选）
-    ↓
-✅ 上线完成，自动通知
-```
+缓存正确的条件是：**相同有效输入，得到相同可复用输出**。输入不只有源码，还可能包括 lockfile、编译配置、公开环境参数、生成器版本和上游包的接口。
 
----
+affected 检查需要可靠的比较基线和依赖图。修改共享 ESLint 配置、根 tsconfig、包管理配置或 lockfile 时，影响可能扩散到整个仓库。首次运行、浅历史、基线缺失、图不完整时应回退全量；周期性全量验证用于检查优化是否漏项。
 
-## 三、常见工具对比
+不要在必需工作流上随意添加路径过滤：工作流未触发，必需检查可能一直 Pending；job 因条件跳过又可能被视作成功。设计一个始终给出明确结论的门禁入口，并实际验证其失败、跳过和取消行为。参考：[必需检查排障](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)。
 
-| 工具 | 特点 | 适用场景 |
-| --- | --- | --- |
-| GitHub Actions | 配置简单，免费额度大，生态丰富 | 开源项目、个人项目首选 |
-| GitLab CI | 内置于 GitLab，私有化部署常用 | 企业内网 GitLab |
-| Jenkins | 老牌，功能强大，插件多，配置繁琐 | 大型企业、复杂流水线 |
-| Vercel / Netlify | 前端一站式，push 自动部署，零配置 | 静态站点、Next.js 项目 |
-| CircleCI | 配置灵活，速度快 | 中小型团队 |
+## 四、发布是分布式一致性问题
 
----
+浏览器、CDN、源站和已经打开的页面不会同时切换版本。新 HTML 引用旧目录里不存在的 chunk，或旧页面懒加载一个已删除的旧 chunk，都会导致发布后白屏。
 
-## 四、GitHub Actions 示例
+因此采用：先上传不可变资源，再切入口；保留足够的历史资源；让新旧接口在过渡期兼容；把 Service Worker 更新也纳入版本策略。回滚不仅是回退 Git commit，更是恢复入口、静态资源、接口兼容和配置的组合。详见 [构建产物与发布策略](./构建产物分析与发布策略.md)。
 
-```yaml
-# .github/workflows/ci.yml
-name: CI/CD
+## 五、异常应该留下什么证据
 
-on:
-  push:
-    branches: [main, develop]
-  pull_request:
-    branches: [main]
+| 失败阶段 | 需要的证据                       | 先排除什么                         |
+| -------- | -------------------------------- | ---------------------------------- |
+| 安装     | 运行时、锁文件差异、依赖解析错误 | 浮动依赖、平台不支持、生命周期脚本 |
+| 静态检查 | 文件、规则或诊断号、配置路径     | 检查范围与本地不同                 |
+| 测试     | 失败断言、随机种子、服务日志     | 测试之间共享状态、时钟和网络依赖   |
+| 构建     | 模块解析链、插件、资源占用       | 开发与生产路径差异、资源不足       |
+| 发布     | 制品标识、上传结果、入口引用     | 上传未完成、缓存、路径前缀         |
+| 线上     | release、错误率、用户范围        | 新旧版本并存、灰度污染             |
 
-jobs:
-  ci:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
+重试应对暂时性基础设施故障，不能掩盖确定性失败。测试不稳定需有负责人和期限，不能无限“重跑到绿”。
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v3
-        with:
-          node-version: "18"
-          cache: "npm"
+## 六、复述练习
 
-      - name: Install dependencies
-        run: npm ci
+**问题：CI 通过却不能保证新版本可用，缺了哪几层证据？**
 
-      - name: Lint
-        run: npm run lint
+答案填写：
 
-      - name: Type check
-        run: npm run type-check
-
-      - name: Unit test
-        run: npm run test -- --coverage
-
-      - name: Build
-        run: npm run build
-
-  deploy:
-    needs: ci # 依赖 ci job 通过
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' # 只在 main 分支部署
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: Deploy to CDN
-        run: |
-          # 上传 dist/ 到 OSS / CDN
-          npm run deploy
-```
-
-**关键概念：**
-
-- `on`：触发条件（push / PR / 定时等）
-- `jobs`：并行执行的任务单元
-- `steps`：job 内的顺序步骤
-- `needs`：依赖关系，控制执行顺序
-- `if`：条件判断，按分支/环境区分执行
-
----
-
-## 五、前端 CI 常见检查项
-
-```
-代码质量
-  ├── ESLint（JS/TS 规范）
-  ├── Prettier（代码格式）
-  └── TypeScript tsc --noEmit（类型检查）
-
-测试
-  ├── 单元测试（Jest / Vitest）
-  ├── 组件测试（Testing Library）
-  └── E2E 测试（Playwright / Cypress，可选）
-
-构建
-  ├── npm run build（产物是否正常生成）
-  ├── 包体积检查（bundlesize / size-limit）
-  └── Lighthouse CI（性能分数检测，可选）
-```
-
-> 包体积与性能卡口的完整配置、性能预算的三种类型、以及「时间类指标在 CI 里为何不宜做硬卡口」，见 [性能 CI 卡口与性能预算](./性能CI卡口与性能预算.md)。
-
----
-
-## 六、面试常问
-
-**Q: CI 和 CD 的区别是什么？**
-
-> CI 是持续集成，每次提交自动跑检查（lint/test/build），保证代码质量。CD 分两种：持续交付（Delivery）最后一步手动发布；持续部署（Deployment）全程自动推到生产。
-
-**Q: 为什么要用 CI/CD？**
-
-> 1. **早发现问题**：bug 在合并前就被拦截，修复成本低
-> 2. **减少人工操作**：自动化替代手动部署，降低出错风险
-> 3. **加快发布频率**：流程标准化，一天可以发布多次
-> 4. **团队协作更安全**：PR 不通过 CI 不能合并
-
-**Q: npm install 和 npm ci 的区别？**
-
-> `npm ci` 严格按照 `package-lock.json` 安装，不修改 lock 文件，速度更快，适合 CI 环境。 `npm install` 可能更新 lock 文件，适合本地开发。
-
-**Q: 如何只在特定分支触发部署？**
-
-> 在 GitHub Actions 中用 `if: github.ref == 'refs/heads/main'` 控制，或在 `on.push.branches` 里指定分支。
-
----
-
-## 七、相关链接
-
-- [GitHub Actions 官方文档](https://docs.github.com/en/actions)
-- [前端工程化全景](./前端工程化全景.md)
+> （在此填写）
+> 核对要点：未覆盖行为、部署制品不一致、缓存与版本并存、生产配置差异、运行时外部依赖、线上观测缺失。
