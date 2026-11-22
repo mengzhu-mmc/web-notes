@@ -1,127 +1,127 @@
-# Token 认证机制
+# Token机制详解
 
-## 面试高频考点
+本篇统一维护 Token、会话选型、Access/Refresh Token 和刷新竞态。Cookie 的携带规则见[Cookie 属性](./Cookie属性详解.md)，JWT 的签名与校验见[JWT 原理](./JWT原理详解.md)。先分清凭证、格式、存储和授权，才能判断一种方案是否合适。
 
-1. Access Token 和 Refresh Token 的区别和作用分别是什么？
-2. Token 为什么要存在 localStorage/sessionStorage 而不是 Cookie？
-3. Token 如何携带到请求中？放在 Header 的哪里？
-4. Access Token 过期后如何无感刷新？
-5. Token 被盗用了怎么办？如何吊销 Token？
+## 一、四个概念处于不同层
 
----
+| 概念    | 回答的问题                         | 不能据此推断                       |
+| ------- | ---------------------------------- | ---------------------------------- |
+| Cookie  | 浏览器如何保存并按规则附带一项数据 | 一定使用服务端 Session，或一定安全 |
+| Session | 服务端如何维护一次登录/会话的状态  | 只能单机，或只能通过 Cookie 标识   |
+| Token   | 调用方出示什么凭证或授权材料       | 一定无状态、一定是 JWT             |
+| JWT     | 如何编码和保护一组声明             | 声明仍然有效、用户拥有当前资源权限 |
 
-### Access Token
+不透明 Token 可以是一个随机索引，由服务端查表或内省；自包含 Token 可以由接收方校验签名和声明。二者都能配合会话状态、撤销列表或版本控制。JWT 也能装在 Cookie 中，Cookie 携带的 Session ID 本身也是一种凭证，不能将它们排成互斥的“安全性高低表”。
 
-1. 客户端使用用户名跟密码请求登录
-2. 服务端收到请求，去验证用户名与密码
-3. 验证成功后，服务端会签发一个 token
-4. 客户端收到 token 以后，会把它存储起来，比如放在 cookie 里或者 localStorage 里
-5. 客户端每次向服务端请求资源的时候需要带着服务端签发的 token
-6. 服务端收到请求，然后去验证客户端请求里面带着的 token ，如果验证成功，就向客户端返回请求的数据
+Bearer 凭证的基本风险是持有者可使用。TLS 保护传输，但不能补救凭证被日志、恶意脚本或错误接收方拿到。浏览器携带 Authorization 仍受 CORS 等约束，Token 不会绕过同源策略；跨源自定义认证头通常还会触发预检。参考：[Bearer Token 规范](https://www.rfc-editor.org/rfc/rfc6750)、[CORS 与身份边界](../跨域与安全/Web安全与跨域机制.md)。
 
-- **每一次请求都需要携带 token，需要把 token 放到 HTTP 的 Header 里**
-- **基于 token 的用户认证是一种服务端无状态的认证方式，服务端不用存放 token 数据。用解析 token 的计算时间换取 session 的存储空间，从而减轻服务器的压力，减少频繁的查询数据库**
-- **token 完全由应用管理，所以它可以避开同源策略**
+## 二、认证之后仍要做授权
 
-### Refresh Token
-
-access token 用来访问业务接口，由于有效期足够短，盗用风险小，也可以使请求方式更宽松灵活
-
-refresh token 用来获取 access token，有效期可以长一些，通过独立服务和严格的请求方式增加安全性；由于不常验证，也可以如前面的 session 一样处理
-
----
-
-## 代码示例
-
-### Axios 拦截器实现 Token 无感刷新
-
-```javascript
-import axios from "axios";
-
-const request = axios.create({ baseURL: "/api" });
-
-// 请求拦截：自动携带 access token
-request.interceptors.request.use((config) => {
-  const token = localStorage.getItem("accessToken");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-
-let isRefreshing = false;
-let pendingQueue = []; // 等待 token 刷新的请求队列
-
-// 响应拦截：401 时自动刷新 token，失败则跳转登录
-request.interceptors.response.use(
-  (res) => res,
-  async (err) => {
-    const { config, response } = err;
-    if (response?.status !== 401 || config._retry) {
-      return Promise.reject(err);
-    }
-
-    if (isRefreshing) {
-      // 已在刷新中，将请求加入队列
-      return new Promise((resolve, reject) => {
-        pendingQueue.push({ resolve, reject, config });
-      });
-    }
-
-    config._retry = true;
-    isRefreshing = true;
-
-    try {
-      const refreshToken = localStorage.getItem("refreshToken");
-      const { data } = await axios.post("/api/auth/refresh", { refreshToken });
-      localStorage.setItem("accessToken", data.accessToken);
-
-      // 重放队列中的请求
-      pendingQueue.forEach(({ resolve, config }) => {
-        config.headers.Authorization = `Bearer ${data.accessToken}`;
-        resolve(request(config));
-      });
-      pendingQueue = [];
-
-      config.headers.Authorization = `Bearer ${data.accessToken}`;
-      return request(config); // 重放当前请求
-    } catch {
-      pendingQueue.forEach(({ reject }) => reject(new Error("登录已过期")));
-      pendingQueue = [];
-      localStorage.clear();
-      window.location.href = "/login";
-      return Promise.reject(err);
-    } finally {
-      isRefreshing = false;
-    }
-  },
-);
+```text
+接收凭证 → 验证来源、完整性、有效期与用途
+         → 得到主体和授权上下文
+         → 校验当前资源/租户/动作权限
+         → 执行业务并记录脱敏审计信息
 ```
 
----
+前端读取 JWT 中的 role 可以帮助显示 UI，但不能成为服务端授权依据。即使 Token 有效，用户也可能没有访问另一个租户资源的权限。401 通常表示缺少有效认证凭据，403 表示服务端拒绝当前请求；刷新 Token 不是修复所有 403 的办法。
 
-## 对比总结：Cookie vs Session vs Token vs JWT
+登录态撤销的快慢取决于每次请求检查哪些状态。短生命周期限制凭证暴露后的时间窗口，却不等于立即撤销；查会话、撤销列表或版本可提高实时性，代价是额外状态和访问开销。参考：[JWT 安全最佳实践](https://www.rfc-editor.org/rfc/rfc8725)、[OAuth 安全最佳实践](https://www.rfc-editor.org/rfc/rfc9700)。
 
-| 维度 | Cookie | Session | Token（非JWT） | JWT |
-| --- | --- | --- | --- | --- |
-| **存储位置** | 客户端浏览器 | 服务端（Redis/内存） | 客户端 | 客户端 |
-| **状态** | 有状态 | 有状态（服务端存储） | 可有状态/无状态 | 无状态 |
-| **安全性** | 一般（可设 HttpOnly/Secure） | 较高（数据在服务端） | 较高 | 中（payload 可解码，勿存敏感信息） |
-| **跨域支持** | 受限（SameSite） | 受限（依赖 Cookie） | 好（放 Header） | 好（放 Header） |
-| **可扩展性** | - | 差（服务端需共享存储） | 好 | 好（无需服务端存储） |
-| **主动失效** | 可（设过期/清除） | 可（删除服务端 session） | 可（服务端维护黑名单） | 难（需黑名单，违背无状态） |
-| **典型场景** | 传统 Web 会话 | 传统服务端渲染 | OAuth2 / 第三方授权 | 前后端分离 / 微服务 / 移动端 |
-| **大小限制** | 4KB | 无限制（服务端） | 无限制 | 较大（包含 payload） |
+## 三、浏览器如何持有凭证：按威胁与产品约束选择
 
-> **选型建议：**
->
-> - 传统 Web + 单体服务 → Session + Cookie
-> - 前后端分离 / 移动端 → JWT（access token + refresh token 双 token 方案）
-> - 微服务 / 分布式 → JWT（无状态，无需共享存储）
-> - 需要精确控制登录状态（如强制下线）→ Session 或 Token 黑名单
+| 方式                          | 优点                                       | 需要承担的边界                                          |
+| ----------------------------- | ------------------------------------------ | ------------------------------------------------------- |
+| 内存中的 Access Token         | 页面关闭后自然丢失，不落持久存储           | XSS 仍可能发起操作或读取运行中数据；刷新页面需恢复会话  |
+| localStorage / sessionStorage | 使用方便，后者通常限当前标签页会话         | 同源脚本可读；sessionStorage 不是“仅 JS 内存”也不防 XSS |
+| HttpOnly Cookie               | 脚本不能直接读取凭证                       | 浏览器会按规则自动携带；需要 CSRF、同站策略与服务端授权 |
+| BFF 保管上游 Token            | 浏览器只持会话 Cookie，减少上游 Token 暴露 | 增加服务端会话、转发与 CSRF 防护职责                    |
 
----
+对常见同站 Web 应用，受保护的会话 Cookie/BFF 往往便于管理；纯 SPA 或多种客户端接入则需按身份平台契约设计 Token 流程。不要写成“前后端分离必须 JWT”或“所有 Refresh Token 必须用某一种存储”。OAuth 公共客户端的 Refresh Token 保护要求还需遵守其授权服务器策略。
 
-## 相关笔记
+HttpOnly 只能限制直接读取，不能阻止 XSS 利用受害者浏览器发请求；SameSite 也不是完整 CSRF 方案。具体机制见[Cookie](./Cookie属性详解.md)与[Web 安全](../跨域与安全/Web安全与跨域机制.md)。
 
-- [JWT 详解（JWT 是 Token 的一种具体实现，包含签名算法/结构/安全实践）](./JWT原理详解.md)
-- [双 Token 无感刷新](./双Token无感刷新.md)
-- [Session 认证机制（与 Token 对比）](./Session机制详解.md)
+## 四、双 Token 与轮换：缩小暴露面，不消灭状态
+
+Access Token 面向资源接口，通常有效期较短、权限较窄。Refresh Token 只提交给规定的刷新端点，用来申请新的 Access Token；它可能是不透明值，不要求是 JWT，也不应被每个业务请求携带。
+
+轮换时授权服务器为一次有效刷新签发新的 Refresh Token，并使旧值失效，同时保留 Token 家族关系以识别重放。旧 Token 再次出现可能是盗用，也可能是客户端并发或网络恢复设计错误；服务器应按协议处理对应授权/Token 家族，不应一概宣称“必须废止该用户所有设备的 Token”。RFC 9700 对公共客户端要求采用发送方约束或刷新轮换等重放检测机制。
+
+```text
+R0 → 刷新成功 → R1 → 下一次刷新 → R2
+       ↓
+旧 R0 再出现 → 重放检测 → 按授权策略撤销/重新认证
+```
+
+IP、User-Agent 或 Canvas 指纹是有噪声、可伪造的风险信号，不能替代密码学上的发送方绑定，更不存在“Canvas 指纹最安全”的通用结论。网络切换本来就可能改变 IP，硬绑定会误伤正常用户。
+
+参考：[RFC 9700：Refresh Token Protection](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)。
+
+<a id="refresh-races"></a>
+
+## 五、刷新竞态：一次 Promise 还不够
+
+设 A、B 同时携带旧凭证 v1 请求。A 的 401 先到，刷新成功得到 v2；B 的 401 晚到。如果只检查“当前有没有刷新 Promise”，此时它已经清空，B 会再次刷新。需要把每个请求使用的凭证版本和当前版本一起判断。
+
+下面是设计伪代码，不是完整认证 SDK。它仅允许自动重放受控范围内的 GET/HEAD；实际接口必须保证认证失败发生在业务执行之前。
+
+```text
+发请求时记录：会话代次 generation、凭证版本 version、重放次数 0
+收到响应：
+  不是协议约定的“凭证过期” → 原样进入对应错误处理
+  请求已取消、会话代次改变、或已重放一次 → 结束，不刷新
+  凭证版本已更新 → 直接用新凭证重放一次
+  否则加入当前会话的共享 refreshPromise
+    只有创建 Promise 的一方发刷新请求
+    刷新有自己的总超时与失败结果
+    成功且 generation 未变 → 原子替换凭证并递增 version
+    无论成功失败 → 所有等待者都结束等待
+    仅清理仍属于这次刷新的 Promise
+  重放前再次检查：会话代次、取消状态、操作是否允许重放
+```
+
+几个不能省略的边界：
+
+- 刷新接口使用独立调用路径，不能再次进入自己的 401 拦截逻辑。
+- 只处理服务端明确的过期信号；不是每个 401 都可以续期。
+- 用户退出/重新登录时递增 generation，拒绝旧刷新响应写回，避免“退出后又登录”。
+- 单个等待者取消不应取消其他请求共享的刷新；但它自己应及时结束等待，不要悬挂到刷新超时。
+- 多标签页有多个 JS 运行实例，单个模块变量只能协调当前实例。跨页协议需协调会话事件、服务器轮换与可能的恢复窗口，不能宣称一个 Promise 解决全部并发。
+- 不对刷新失败无限重试；区分暂时网络错误与授权已失效，保留用户草稿并提供明确恢复入口。
+
+这是应用侧设计建议；标准规定安全语义，并不规定前端必须采用某个拦截器实现。参考：[OAuth 刷新保护](https://www.rfc-editor.org/rfc/rfc9700#section-4.14)、[请求生命周期与取消](../请求生命周期与可靠性.md)。
+
+## 六、为什么不默认重放所有写请求
+
+连接断开或超时只能说明客户端没拿到结果，不能说明服务端没执行。刷新后重发 POST 可能重复创建订单；流式正文也可能已经消耗，无法原样重用。即使 PUT/DELETE 在协议上幂等，业务接口、审计与客户端正文复用仍需校验。
+
+允许重试写操作时，服务端需提供幂等契约：同一业务操作使用同一幂等标识，绑定请求内容和主体，明确有效期、并发冲突与结果回放规则。不要每次重试生成新标识。无法确认结果时提供结果查询/对账路径，避免让用户反复点击赌结果。
+
+全局拦截器还要限定目标 origin/base URL，不能向任意第三方请求自动附加凭证。只清理本应用拥有的会话字段，不使用 `localStorage.clear()` 删除同源下其他模块的数据。日志记录请求 ID、失败类别和阶段，不记录 Authorization、Cookie 或完整凭证。
+
+参考：[HTTP 幂等语义](https://www.rfc-editor.org/rfc/rfc9110#section-9.2.2)、[HTTP 方法](../HTTP协议/HTTP请求方法详解.md)。
+
+## 七、验证矩阵与复述
+
+| 场景                       | 应观察的结果                             |
+| -------------------------- | ---------------------------------------- |
+| 多个请求同时过期           | 同一实例共享刷新；所有等待者完成或失败   |
+| 旧 401 在刷新完成后才到    | 复用新版本，不重复刷新                   |
+| 刷新中退出并登录另一个账号 | 旧响应不得覆盖新会话                     |
+| 刷新失败、超时、正文无效   | 等待队列全部结束，错误可分类             |
+| 等待期间取消一个请求       | 它停止等待，其他请求不受影响             |
+| 多标签页同时刷新           | 验证服务端轮换与跨页协调，不误判普通并发 |
+| 非幂等写入结果不明         | 不盲目重放，走确认或已定义的幂等机制     |
+
+**问题：JWT、Token、Session 和 Cookie 为什么不能直接按“谁更安全”排名？**
+
+答案填写：
+
+> （在此填写）
+> 核对：它们处于不同层，实际安全性取决于签发、验证、传输、存储、撤销和资源授权的组合。
+
+**练习：画出两请求、一次刷新、一次退出登录的时间线，标出 generation 和 version 的检查位置。**
+
+答案填写：
+
+> （在此填写时间线、失败恢复与测试断言）

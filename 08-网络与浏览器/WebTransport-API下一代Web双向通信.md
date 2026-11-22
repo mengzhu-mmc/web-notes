@@ -1,162 +1,89 @@
 # WebTransport-API下一代Web双向通信
 
-> 来源：[张鑫旭博客](https://www.zhangxinxu.com/wordpress/2026/03/webtransport-api/)（2026-03-17）| 入库 2026-03-19
-> 2026-11 合并：原《WebTransport-API详解.md》内容已并入本文，该文件已删除。
+WebTransport 面向需要多个可靠流或不可靠数据报的 Web 应用。它提供传输能力，应用仍需决定消息边界、背压、过期、认证和恢复。简单双向消息的完整设计见[WebSocket](./WebSocket深入理解.md)，QUIC 层解释见[HTTP 版本演进](./HTTP协议/HTTP版本演进.md)。
 
-## 一、为什么需要 WebTransport？
+## 一、先区分连接、流与数据报
 
-WebSocket 的痛点：
+HTTP/3 上的 WebTransport 使用 QUIC 连接能力。一个会话可有多个单向或双向流，以及保留消息边界的数据报。可靠流提供流内有序交付，不保证连接失败后永不丢数据；不同流之间不提供应用消息的全局顺序。
 
-- **队头阻塞**：一个包丢失，后续所有包等待重传
-- **单一流传输**：只能一种传输方式，无法兼顾延迟和可靠性
-- **网络切换断连**：Wi-Fi ↔ 4G 切换会断开连接
+| 能力   | 语义                       | 适合的数据                  |
+| ------ | -------------------------- | --------------------------- |
+| 单向流 | 一方写，另一方读，流内有序 | 文件分段、单向结果          |
+| 双向流 | 双方有独立读写端           | 请求与响应、独立会话        |
+| 数据报 | 可能丢失、乱序，大小受限   | 可被更新状态替代的位置/遥测 |
 
-**WebTransport** 基于 HTTP/3 + QUIC 协议，专为高并发、低延迟场景而生。
+数据报不重传不能被推导为“延迟一定极低”。它同样受网络、拥塞控制与本地队列影响；过时数据应按业务丢弃。多流避免某个流的丢失字节强制阻挡另一个流交付，但共享拥塞、连接级流控与应用资源仍可相互影响。
 
-## 二、WebSocket vs WebTransport 对比
+参考：[MDN WebTransport](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport)、[QUIC 流与流控](https://www.rfc-editor.org/rfc/rfc9000)。
 
-| 对比维度 | WebSocket              | WebTransport                      |
-| -------- | ---------------------- | --------------------------------- |
-| 协议基础 | HTTP/1.1 Upgrade + TCP | HTTP/3 + QUIC（基于 UDP）         |
-| 连接建立 | TCP 三次握手，延迟较高 | QUIC首次或恢复握手，耗时取决于RTT与恢复条件      |
-| 传输模式 | 单一可靠流             | 可靠流 + 不可靠数据报，多路复用   |
-| 队头阻塞 | 存在                   | 无，各流互相独立                  |
-| 网络切换 | 断开重连               | 支持连接迁移（Wi-Fi ↔ 4G 不中断） |
-| 适用场景 | 普通聊天、消息推送     | 实时游戏、直播推流、高频数据传输  |
+## 二、流上的 chunk 不是业务消息
 
-> 💡 不是说 WebSocket 不行，是场景不同，选择不同。简单聊天用 WebSocket 足够。
+一次 `writer.write()` 不承诺对应一次 `reader.read()`。文本可能在多字节字符中间拆分，业务记录也可能被拆开或合并。可以采用长度前缀或明确分隔符；解析器需保留未完成缓冲、处理解码末尾，并限制最大记录大小。
 
-## 三、三个核心特性
-
-### 1. 双重传输模式
-
-- **可靠流（Stream）**：有序、不丢包、不重复，适合聊天消息、协作编辑等重要数据
-- **不可靠数据报（Datagram）**：无序、可丢包，但延迟极低，适合游戏位置更新、直播视频帧
-
-### 2. 多路复用
-
-一个连接内可并行多个独立流，互不阻塞。
-例：直播平台的视频流、音频流、弹幕流各走各的流，互不干扰。
-
-### 3. 连接迁移
-
-QUIC 用"连接 ID"（非 IP 地址）标识连接，网络切换后连接无缝迁移，不中断数据。
-
-## 四、核心 API 用法
-
-### 建立连接
-
-```js
-async function createWebTransport() {
-  const url = "https://example.com:4433/transport"; // 必须 HTTPS（localhost 除外）
-
-  const transport = new WebTransport(url, {
-    // 自签名证书场景：浏览器不信任证书时，用 SHA-256 指纹校验代替证书链
-    serverCertificateHashes: [
-      {
-        algorithm: "sha-256",
-        value: new Uint8Array([
-          /* 证书指纹 */
-        ]),
-      },
-    ],
-  });
-
-  await transport.ready; // 等待连接就绪
-  console.log("连接成功");
-
-  transport.closed
-    .then(() => console.log("连接已关闭"))
-    .catch((err) => console.error("异常关闭：", err));
-
-  return transport;
-}
+```text
+发送：记录A | 记录B
+接收chunk：A前半 | A后半+B前半 | B后半
+解码器：保留未完成UTF-8字节
+协议解析器：保留未完成业务记录
+消费者：按完整记录校验并处理
 ```
 
-### 可靠流（双向 Stream）
+文本增量解码可用 `TextDecoderStream` 或 `decode(chunk, { stream: true })` 并在结束时 flush；这只解决字符边界，不会替你恢复 JSON/协议记录。背压意味着下游速度影响上游继续写入，故写入应等待 `writer.write()` 等 Promise，不能用异步 `setInterval` 不断叠加未结束任务。
+
+参考：[Streams API](https://developer.mozilla.org/en-US/docs/Web/API/Streams_API)、[TextDecoder](https://developer.mozilla.org/en-US/docs/Web/API/TextDecoder)、[请求流式解析](./请求生命周期与可靠性.md)。
+
+## 三、连接生命周期与证书
 
 ```js
-async function useBidirectionalStream(transport) {
-  const stream = await transport.createBidirectionalStream();
-  const encoder = new TextEncoder();
-  const decoder = new TextDecoder();
-
-  // 发送：WebTransport 的读写端都是 Web Streams 接口，与 fetch 的 body 同一套模型
-  const writer = stream.writable.getWriter();
-  await writer.write(encoder.encode("Hello WebTransport!"));
-  await writer.close();
-
-  // 接收
-  const reader = stream.readable.getReader();
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    console.log("收到：", decoder.decode(value));
+// 浏览器教学片段：onReady 负责流的关闭/取消和读写锁清理。
+export async function runTransport(url, onReady) {
+  const transport = new WebTransport(url);
+  // 立即挂上失败处理，避免等待 ready 时 closed 的拒绝无人消费。
+  const closed = transport.closed.then(
+    () => ({ ok: true }),
+    (error) => ({ ok: false, error }),
+  );
+  try {
+    await transport.ready;
+    await onReady(transport);
+  } finally {
+    transport.close();
+    await closed;
   }
 }
 ```
 
-### 不可靠数据报（Datagram）
+这是生命周期片段，不包含业务协议、超时或自动恢复。真实应用还需让外部取消能结束 `onReady` 内的读写，给连接与任务设置总预算，并观察会话关闭。流结束、会话结束和业务成功是不同结果。
 
-```js
-async function useDatagram(transport) {
-  const writer = transport.datagrams.writable.getWriter();
-  const encoder = new TextEncoder();
+生产接入优先使用受信任证书。`serverCertificateHashes` 是有使用条件与证书约束的机制，不是填一个空 Uint8Array 就绕过验证；使用前核对浏览器要求、证书有效期与哈希计算方式。不要把演示占位字节伪装成可以直接连通的配置。
 
-  // 高频发送，如游戏玩家位置（30 FPS）
-  setInterval(async () => {
-    const pos = { x: Math.random() * 100, y: Math.random() * 100 };
-    await writer.write(encoder.encode(JSON.stringify(pos)));
-  }, 33);
+参考：[WebTransport 构造器](https://developer.mozilla.org/en-US/docs/Web/API/WebTransport/WebTransport)。
 
-  // 接收
-  const reader = transport.datagrams.readable.getReader();
-  const decoder = new TextDecoder();
-  while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    console.log("位置：", JSON.parse(decoder.decode(value)));
-  }
-}
-```
+## 四、数据报：新鲜度与发送预算一起设计
 
-> ⚠️ 数据报不保证到达，不要用于重要数据（如支付）
+例如每次位置更新包含实体 ID、单调序号和位置，接收端只接受比已处理序号新的状态。丢失一次更新可由下一次替代；如果缺少序号，乱序到达可能把物体拉回旧位置。
 
-## 五、为什么 QUIC 解决了队头阻塞？
+发送端限制待发送数量，超过预算时合并成最新状态；检查最大数据报大小，避免依赖 IP 分片来传任意大消息。可靠命令与不可靠位置更新分开建模。不要用数据报直接承担支付、库存等必须确认的写入；若自行添加确认、重试和持久化，必须明确由谁保证业务幂等。
 
-- HTTP/1.1（WebSocket 底层）：单 TCP 连接，一个数据包丢失，后续所有数据都要等待重传
-- HTTP/2：多路复用一个 TCP 连接，但 TCP 层仍存在队头阻塞
-- HTTP/3（QUIC）：在 UDP 上实现多个独立流，某流丢包只影响该流，其他流继续传输
+## 五、迁移、降级与观测
 
-## 六、适用场景总结
+QUIC 的连接 ID 支持某些网络路径变化下的连接迁移，但是否能迁移由协议、实现、网络可达性和服务端策略共同决定。“切 Wi-Fi 永远无缝”不成立。无论底层是否迁移，都应保留断线恢复、快照补偿与重放检查。
 
-✅ **推荐用 WebTransport：**
+浏览器 API 存在只是第一关；还需检查所用能力、服务端、代理/CDN、UDP 可达性与目标企业网络。按目标用户矩阵验证，不凭浏览器主版本列表承诺所有平台，也不凭发布日期推测“还要等一两年”。降级到 WebSocket 后可靠性和排序语义可能改变，业务层必须知道降级结果。
 
-- 实时游戏（低延迟 + 允许丢包）
-- 直播推流/拉流（视频帧 + 弹幕分流）
-- 实时协作工具（多人编辑，低延迟可靠）
-- 移动端需要网络切换不中断的场景
+记录连接建立、流/数据报吞吐、排队量、丢弃量、消息新鲜度、重连与降级率。与 WebSocket 比较时保持相同消息语义、大小和网络条件，否则无法归因。
 
-❌ **无需 WebTransport：**
+## 六、自测
 
-- 简单聊天/消息推送 → WebSocket 足够
+**问题：为什么把一段 JSON 写入可靠流，接收端每次 read 后直接 JSON.parse 仍可能失败？**
 
-## 七、兼容性
+答案填写：
 
-- Chrome 97+、Firefox 114+、Safari 26.4+ 均已支持
-- 必须在 **HTTPS** 环境下使用（本地 localhost 可用）
-- 投入正式生产还需 1-2 年缓冲（Safari 支持较晚）
+> （在此填写）
+> 核对：读写 chunk 边界不同；字符解码和业务消息切分是两层工作。
 
-## 面试相关
+**练习：为位置广播设计一份协议，说明哪些数据可丢、如何处理乱序、队列满了怎么办、降级后怎样保持体验。**
 
-- WebSocket 的 TCP 队头阻塞问题是什么？（面试高频）
-- QUIC 协议为什么能解决多路复用的队头阻塞？
-- 什么场景下选 WebTransport？什么场景下选 WebSocket？
-- 不可靠数据报的使用场景（游戏、直播）vs 可靠流（文件、指令）
+答案填写：
 
-> 完整面试追问链见：[[13-前端面试题/面试-WebTransport与实时通信]]
-
-## 相关笔记
-
-- [WebSocket 深入理解](./WebSocket深入理解.md)
-- [HTTP/2 与 HTTP/3 对比](HTTP协议/HTTP版本演进.md)
+> （在此填写序号范围、最大消息、过期和恢复策略）

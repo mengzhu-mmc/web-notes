@@ -15,6 +15,16 @@ AST 规则能看见语法结构；类型感知规则还向 TypeScript 项目服�
 
 Flat Config 的核心是“对同一文件匹配多个配置对象，再按顺序合并”；后面的同名规则可覆盖前面。不是所有字段都简单覆盖，需按配置字段语义理解。**ESLint 10 默认从被检查文件所在目录向上寻找配置**，不能沿用“始终从命令工作目录找唯一根配置”的口径。需要固定入口时使用 `--config`，并确认相对路径基准。参考：[配置文件](https://eslint.org/docs/latest/use/configure/configuration-files)、[ESLint 10 迁移](https://eslint.org/docs/latest/use/migrate-to-10.0.0)。
 
+### 诊断、自动修复与退出码不是一回事
+
+规则通过 AST 节点访问器、作用域或类型信息找到问题；report 描述诊断，fix 提供可选文本编辑。有些问题无法安全自动修复，例如决定 Promise 拒绝应提示用户还是重试。`--fix` 不是“让业务正确”的证明；修复后还要检查 diff，工具间互相改回格式时先消除规则冲突。
+
+ESLint 退出码通常为 0（成功且未超过告警预算）、1（存在 lint 错误或告警超限）、2（配置/内部执行错误）。CI 都应阻断非零结果，但排障方向不同：语法与规则问题回代码，配置故障回执行环境。`--quiet` 隐藏告警并不等于治理了存量；shell 中 `|| true` 会吞掉失败。
+
+使用 `--print-config` 判断规则是否匹配，用 `--debug` 定位文件选择与配置查找；测量慢规则时再采用对应版本提供的统计选项。类型感知规则可能共享项目服务，按单条规则耗时排名也要考虑初始化归属，不能据此简单关掉第一条。
+
+参考：[ESLint CLI 与退出码](https://eslint.org/docs/latest/use/command-line-interface)、[自定义规则的执行模型](https://eslint.org/docs/latest/extend/custom-rules)。
+
 ## 二、先建立可解释的完整配置
 
 下面的应用约定：浏览器代码在 `src/`，`tsconfig.json` 包含这些 TS/TSX 文件；Node 工具脚本使用 `.js/.mjs/.cjs`。使用多tsconfig的Vite项目时，根配置需要正确关联应用项目；本文按单tsconfig应用验证。额外的 TS 配置文件需要纳入适合它的 TS 项目，不要滥用 `allowDefaultProject` 把整个仓库塞进默认项目。
@@ -54,6 +64,7 @@ import prettier from "eslint-config-prettier/flat";
 
 export default defineConfig(
   globalIgnores(["**/dist/**", "**/coverage/**", "**/generated/**"]),
+  { linterOptions: { reportUnusedDisableDirectives: "error" } },
   {
     files: ["**/*.{js,mjs,cjs}"],
     extends: [js.configs.recommended],
@@ -89,6 +100,8 @@ export default defineConfig(
 - 浏览器代码与 Node 脚本分别声明 globals，避免用“把所有全局变量都开放”隐藏运行环境错误。
 - `eslint-config-prettier` 关闭冲突的格式规则，**不会执行 Prettier**。
 - 配置只开启了两条核心 Hooks 规则。需要 Compiler 诊断时，按已安装插件版本引入官方推荐预设，不能把这两条规则当成全部 Compiler 检查。
+
+已失效的 `eslint-disable` 也会报错，避免临时例外永久留在代码中。必要例外写清具体规则、最窄范围与原因；该配置只报告不再需要的抑制，不会自动证明说明文字合理。
 
 通过 `eslint --print-config src/App.tsx` 看最终生效配置；再检查一个确实存在的文件，不以“命令没有输出”推断文件已被检查。参考：[React Hooks ESLint 插件](https://react.dev/reference/eslint-plugin-react-hooks)。
 
@@ -155,6 +168,14 @@ export default {
 
 这段是**替代形态演示**，不是与上一段同时使用的第二份完整配置。代价是即便只修改一个文件，也会执行项目检查。大型项目通常把它放在 pre-push 或 CI，pre-commit 维持快速反馈。
 
+### lint-staged 选择文件，不等于所有工具只看到提交快照
+
+假设 `api.ts` 修改了返回类型但还没暂存，`page.ts` 只暂存了一处调用修改。lint-staged 默认保护的是部分暂存文件中的未暂存改动；运行 TypeScript 项目检查时，仍可能读取其他磁盘文件或未跟踪依赖。于是检查读到 `api.ts` 的新类型，但提交里根本没有这个改动。
+
+因此要区分“选择哪些文件执行命令”和“工具实际读取哪些输入”。带类型信息的 lint、项目检查和格式化配置都可能读取目标文件之外的内容。正确闭环是：本地暂存检查缩短反馈，远端从待集成提交独立 checkout 后做项目级验证；不要声称 pre-commit 已证明提交快照可构建。
+
+默认行为还可能随选项变化，例如隐藏全部未暂存改动、禁用 stash 或不回滚都会改变恢复语义。记录采用的 lint-staged 版本与选项，并用真实的部分暂存练习核验；不要随意复制 `--no-stash` 来修复一次冲突。
+
 ### 部分暂存验证练习
 
 1. 修改同一文件两个独立位置，仅暂存其中一个。
@@ -187,6 +208,35 @@ npm exec --no -- commitlint --edit "$1"
 ESLint 文件缓存不是跨文件类型依赖图。依赖文件类型变化时，未修改的消费者也可能出现新问题。因此本教程的 CI 类型感知 lint 不使用文件级结果缓存；若引入缓存，应把类型图、配置、lockfile 等纳入正确的失效方案，并定期全量验证。参考：[类型检查排障](https://typescript-eslint.io/troubleshooting/typed-linting/)。
 
 Oxlint、Biome 等工具可以减少部分检查成本，但必须逐条核对规则覆盖、语义、插件兼容和自动修复结果。不要引用没有项目规模、硬件、缓存状态和规则集合的“快 100 倍”数字。组合多种工具时，每条规则指定一个负责工具，迁移初期可只对比诊断，不同时自动修复。
+
+### 架构约束：把一条依赖方向变成可观察的规则
+
+例如项目约定 `src/shared` 不允许通过 `@/features` 导入业务层。在前面的 Flat Config 中加入以下对象；别名需由项目构建与 TS 配置定义：
+
+```js
+// 配置对象片段，加入 defineConfig(...)；不是第二份完整配置文件。
+const sharedBoundary = {
+  files: ["src/shared/**/*.{ts,tsx}"],
+  rules: {
+    "no-restricted-imports": [
+      "error",
+      {
+        patterns: [
+          {
+            group: ["@/features", "@/features/**"],
+            message:
+              "shared 不依赖 features；将公共契约下沉，或由调用方注入能力。",
+          },
+        ],
+      },
+    ],
+  },
+};
+```
+
+将 `sharedBoundary` 作为额外参数传入已有 `defineConfig(...)`，仅声明变量不会使规则生效。该规则匹配导入字符串，不解析整个模块图；相对路径、动态导入和其他别名可能绕开这种有限形态。应验证实际 import 写法，复杂分层采用能解析依赖图的工具。不要把这段配置夸大成“已杜绝所有越层依赖”。公共规则与包内覆盖的顺序也要用代表文件验证。
+
+参考：[no-restricted-imports](https://eslint.org/docs/latest/rules/no-restricted-imports)。
 
 ## 七、故障定位顺序
 

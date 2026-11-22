@@ -8,6 +8,7 @@
 | -------- | ----------------------------------------------------------------------------- | --------------------------------------------- |
 | 渲染     | [Fiber与并发](./React渲染原理与并发调度.md)                                   | 身份、快照、队列、render与commit              |
 | 同步     | [Hooks](./ReactHooks原理与实战避坑.md)                                        | 闭包、依赖、清理、竞态与外部系统              |
+| 建模     | [状态管理](./React状态管理方案对比.md)、[组件设计](./React组件设计模式.md)    | 状态拥有者、订阅、受控契约与失败恢复          |
 | 异步交互 | [现代API](./React现代API与ServerComponents.md)                                | Action、乐观状态、use和等待边界               |
 | 新能力   | [现代交互](./React现代交互与前沿能力.md)                                      | Activity、EffectEvent、ViewTransition各管什么 |
 | 服务端   | [SSR](./ReactSSR实现原理.md)、[Next缓存](./Next.js16-App-Router与缓存模型.md) | HTML、payload、水合与缓存一致性               |

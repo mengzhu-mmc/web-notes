@@ -57,7 +57,10 @@ export function useText(url: string): LoadState {
         if (active) setState({ status: "success", text });
       } catch (error) {
         if (!active || controller.signal.aborted) return;
-        setState({ status: "error", message: error instanceof Error ? error.message : "请求失败" });
+        setState({
+          status: "error",
+          message: error instanceof Error ? error.message : "请求失败",
+        });
       }
     }
 
@@ -87,6 +90,48 @@ React 按 `Object.is` 比较依赖；每次 render 创建的新对象、数组�
 一个好的 Hook 明确输入、输出、状态转换和资源所有权。例如请求 Hook 要说明谁取消、是否缓存、重试范围、并发写回规则与错误传播；DOM Hook 要说明目标节点变化后何时重新订阅。
 
 不要把不相关的生命周期回调全部塞进“万能 Hook”；不要用 `useMount` 隐藏真实依赖。组件负责 UI 组合，Hook 负责可复用的响应式逻辑，两者不是互相替代。
+
+<a id="custom-hook-contract"></a>
+
+### 组件、Hook 与普通函数如何分工
+
+| 形式                        | 谁管理身份与生命周期              | 适合承载什么                         |
+| --------------------------- | --------------------------------- | ------------------------------------ |
+| 组件 `<Counter />`          | React 以树中位置、类型和 key 管理 | 可组合的界面、局部状态和生命周期边界 |
+| 自定义 Hook `useCounter()`  | 状态槽位属于调用它的组件          | 可复用的状态逻辑、订阅与清理协议     |
+| 普通函数 `calculateTotal()` | 调用方管理                        | 不依赖 React 生命周期的计算和转换    |
+
+自定义 Hook 不会因为 `use` 前缀获得独立 Fiber。命名约定让人、lint 和编译工具识别规则；React 运行时并非扫描函数名来分配状态。把内部调用 `useState` 的函数改名为 `getCounter` 不会可靠地产生某个运行时错误，却违反可静态检查的 Hook 契约。
+
+```tsx
+import { useState } from "react";
+
+function useCounter(initial: number) {
+  const [count, setCount] = useState(initial);
+  return {
+    count,
+    increment: () => setCount((value) => value + 1),
+    reset: () => setCount(initial),
+  };
+}
+
+export function TwoCounters() {
+  const left = useCounter(0);
+  const right = useCounter(10);
+  return (
+    <>
+      <button onClick={left.increment}>左：{left.count}</button>
+      <button onClick={right.increment}>右：{right.count}</button>
+    </>
+  );
+}
+```
+
+两次调用内部的 `useState` 占据不同状态位置，点击左侧不改变右侧。`initial` 改变不会自动重置已经创建的 state；这里的 `reset` 明确使用当前 render 的 `initial`。若 Hook 读取同一个 Context 或外部 store，调用者可以共享那个数据源；因此“同名 Hook 的结果永远独立”也不准确。
+
+Hook 技术上可以返回 React 节点，返回 JSX 本身不等于执行了副作用。是否这样设计取决于接口是否清楚；大多数通用 Hook 返回数据和动作更便于组合。尤其不要在 Hook 每次调用时创建一个新组件函数再让外部作为组件类型渲染，这会改变身份并可能重置子树状态。复用模式和受控契约见[组件设计](./React组件设计模式.md)，共享状态见[状态管理](./React状态管理方案对比.md)。
+
+参考：[自定义 Hook 复用逻辑](https://react.dev/learn/reusing-logic-with-custom-hooks)、[React 调用组件与 Hooks 的规则](https://react.dev/reference/rules/react-calls-components-and-hooks)。
 
 ## 七、复述与自测
 

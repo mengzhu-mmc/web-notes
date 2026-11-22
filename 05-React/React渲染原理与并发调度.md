@@ -20,6 +20,39 @@ flowchart LR
 
 虚拟 DOM 的价值是声明式组合、协调与跨宿主抽象，不是“JS 对象一定比 DOM 快”。React 本身要付出组件执行、分配和比较成本；直接 DOM 更新在特定场景可以更省。最终应测量用户路径，而非背诵绝对性能结论。
 
+<a id="jsx-fragment"></a>
+
+### JSX、Fragment 与返回值：组件可以渲染多个兄弟节点
+
+JSX 是描述元素的语法扩展，构建工具将它变成 JavaScript 调用。经典转换使用 `React.createElement`，自动转换通常从 `react/jsx-runtime` 引入 `jsx/jsxs`。由转换配置决定是否需要 React 标识符在作用域内，不能只根据 React 主版本推断。新转换也不意味着应用不再依赖 React 运行时。
+
+“组件必须返回一个 DOM 根元素”是错误前提。JavaScript 的 `return` 接收一个表达式，但该表达式可以是数组、Fragment、字符串、数字或表示空内容的值。两个没有组合的相邻 JSX 标签是语法问题，不是 React 无法处理多子节点，也不是协调算法必须多包一层 div。
+
+```tsx
+import { Fragment } from "react";
+
+type Term = { id: string; name: string; description: string };
+
+export function Glossary({ terms }: { terms: readonly Term[] }) {
+  return (
+    <dl>
+      {terms.map((term) => (
+        <Fragment key={term.id}>
+          <dt>{term.name}</dt>
+          <dd>{term.description}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+```
+
+这里 `dl` 的真实子节点仍是 `dt/dd`，Fragment 提供 React 层的分组身份，不生成 DOM 包裹。数组也能表达兄弟节点；在列表中用稳定 key 标识元素或一组元素，二者没有固定的“推荐星级”。确实需要布局、语义或原生事件边界时，使用合适的真实元素。
+
+短语法 `<>...</>` 不能传 key/ref；完整 Fragment 可传 key，React 19.3 还支持 Fragment ref，相关能力见[现代交互](./React现代交互与前沿能力.md)。Fragment 没有真实盒子，不能把 `className/style` 当作 DOM 属性传给它。不要把“没有 DOM 节点”进一步推导为“任何嵌套调整都保留状态”：单层 Fragment/数组的特殊协调规则不能推广到任意树形变化。
+
+参考：[JSX 书写规则](https://react.dev/learn/writing-markup-with-jsx)、[Fragment 的返回、key、ref 与状态边界](https://react.dev/reference/react/Fragment)。
+
 ## 二、组件身份决定状态属于谁
 
 React 在父节点的子树位置中结合元素类型与 key 匹配组件。相同位置、相同类型和身份通常保留状态；类型改变或 key 改变会导致重建。key 只需在同级集合中唯一，不是全局 ID，也不会作为普通 prop 传给组件。参考：[保留与重置状态](https://react.dev/learn/preserving-and-resetting-state)。
@@ -82,11 +115,13 @@ import { useState } from "react";
 export function Counter() {
   const [count, setCount] = useState(0);
   return (
-    <button onClick={() => {
-      setCount(n => n + 1);
-      setCount(n => n + 1);
-      setCount(n => n + 1);
-    }}>
+    <button
+      onClick={() => {
+        setCount((n) => n + 1);
+        setCount((n) => n + 1);
+        setCount((n) => n + 1);
+      }}
+    >
       {count}
     </button>
   );
@@ -122,25 +157,40 @@ import { memo, useDeferredValue, useState } from "react";
 
 type Item = { id: string; name: string };
 
-const Results = memo(function Results({ items, query }: {
+const Results = memo(function Results({
+  items,
+  query,
+}: {
   items: readonly Item[];
   query: string;
 }) {
   const normalized = query.trim().toLowerCase();
-  return <ul>{items.filter(item => item.name.toLowerCase().includes(normalized))
-    .map(item => <li key={item.id}>{item.name}</li>)}</ul>;
+  return (
+    <ul>
+      {items
+        .filter((item) => item.name.toLowerCase().includes(normalized))
+        .map((item) => (
+          <li key={item.id}>{item.name}</li>
+        ))}
+    </ul>
+  );
 });
 
 export function Search({ items }: { items: readonly Item[] }) {
   const [query, setQuery] = useState("");
   const deferred = useDeferredValue(query);
   const stale = query !== deferred;
-  return <section>
-    <label>搜索<input value={query} onChange={e => setQuery(e.target.value)} /></label>
-    <div aria-busy={stale} style={{ opacity: stale ? 0.6 : 1 }}>
-      <Results items={items} query={deferred} />
-    </div>
-  </section>;
+  return (
+    <section>
+      <label>
+        搜索
+        <input value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+      <div aria-busy={stale} style={{ opacity: stale ? 0.6 : 1 }}>
+        <Results items={items} query={deferred} />
+      </div>
+    </section>
+  );
 }
 ```
 

@@ -117,6 +117,22 @@ quality-gate:
 
 这是 `jobs` 下的片段，不能单独作为完整工作流。`always()` 只保证有机会执行；不检查 `needs.*.result` 就直接 `echo passed`，会把失败或跳过掩盖成绿灯。
 
+### 跳过、软失败和必需检查的组合
+
+| 情况                        | 可能观察到的状态          | 门禁设计                                   |
+| --------------------------- | ------------------------- | ------------------------------------------ |
+| 整条工作流被 paths/分支过滤 | 必需检查可能一直 Pending  | 必需门禁工作流尽量总是触发                 |
+| job 自身 if 不满足          | skipped，可能不会阻止合并 | 聚合门禁显式确认是否允许跳过               |
+| 上游失败导致后续 job 跳过   | 普通依赖链不继续          | 需要聚合时使用合适条件并检查上游结果       |
+| step 使用 continue-on-error | 后续继续，最终可能成功    | 必需检查不软化；确需使用则检查原始 outcome |
+| 失败后上传报告              | 上传成功不代表测试成功    | 报告步骤和业务检查分别判断                 |
+
+Step 的 `outcome` 表示应用 continue-on-error 之前的结果，`conclusion` 是之后的结果；只看绿色 job 或被软化的 conclusion 可能漏掉失败。上述 `quality-gate` 假定必需上游没有将错误软化成成功；若改了这一点，必须同时改聚合契约。
+
+对于确实无需测试的文档改动，可让独立分类步骤产出受控的判断，再由稳定名称的门禁验证“按政策无需运行”。判断失败或影响范围未知时执行全量，而不是默认跳过。不要由 PR 可随意改动的字符串决定自己免检。
+
+参考：[工作流条件与失败处理](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax)、[步骤 outcome/conclusion](https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#steps-context)、[必需检查排障](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks)。
+
 ## 五、缓存与 affected 的正确性
 
 | 对象               | 可以复用什么                 | 必须考虑的失效输入                   |
@@ -140,6 +156,14 @@ PR 内容是不可信输入：脚本、依赖安装生命周期和 Action 参数
 
 发布先上传资源，再切入口；保存 release 与 source map 映射，失败时恢复旧入口。需要跨环境复用同一制品时，把可变的公开配置移至运行时读取；客户端产物中不应包含凭据。详见 [发布策略](./构建产物分析与发布策略.md)。
 
+### 下载成功不能替代来源校验
+
+跨工作流发布时，记录并核对制品的仓库、源事件、源提交、运行 ID、构建结果与摘要。不能只按名称下载“最新 dist”：同名制品可能来自另一个 PR 或过期运行。受信发布应选择已批准的提交与流水线，校验来源后晋级同一份不可变制品。
+
+摘要证明字节是否一致，来源证明描述制品由谁、按什么构建过程生成；两者都不证明业务行为正确。若先上传 PR 制品再通过高权限 workflow_run 消费，要特别防止把不可信产物当脚本执行，缓存与制品都属于信任边界。
+
+参考：[GitHub Actions 安全使用](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions)、[制品存储与共享](https://docs.github.com/en/actions/using-workflows/storing-workflow-data-as-artifacts)。
+
 ## 八、排障与练习
 
 **练习：故意删掉 build 产出的目录，检查 upload 是否失败；再让 unit 失败，确认聚合门禁不会变绿。**
@@ -153,3 +177,20 @@ PR 内容是不可信输入：脚本、依赖安装生命周期和 Action 参数
 
 > （在此填写）
 > 核对要点：下载缓存不等于已安装依赖树；安装还涉及链接、平台选择和生命周期；锁文件与清单仍需核验。
+
+### 门禁验收记录应该能反证“假绿灯”
+
+| 故意制造的变化                 | 预期行为                   | 保留证据                   |
+| ------------------------------ | -------------------------- | -------------------------- |
+| 未处理的 Promise               | lint 失败且禁止合并        | 规则名、文件、实际 SHA     |
+| 只改依赖类型导致消费者不兼容   | 全量类型/typed lint 能发现 | 消费者路径、缓存输入       |
+| 工作流 job 被取消或跳过        | 必需门禁不能悄悄通过       | needs 结果、聚合日志       |
+| 锁文件与清单不一致             | 安装失败                   | Node/npm 版本与失败步骤    |
+| build 成功但无 dist            | 制品上传失败               | 输出路径与上传结果         |
+| 文档改动、merge queue、fork PR | 触发和权限符合约定         | 事件名、检出 SHA、检查名称 |
+
+填写区：
+
+> （在此填写项目实际检查名称、触发事件、观察到的合并状态与失败证据）
+
+这张表是验收方案，不能因为 YAML 已解析就填“全部通过”。当前笔记没有替任何远端仓库开启分支保护或执行生产发布。

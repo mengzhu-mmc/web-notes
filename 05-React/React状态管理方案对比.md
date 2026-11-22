@@ -1,500 +1,210 @@
-# React 状态管理方案对比
+# React状态管理方案对比
 
-> 面试高频考点 | 适用于 React 16.8+ 项目的状态管理选型
+状态管理首先是“谁拥有事实、谁允许修改、哪些读者需要更新”的设计问题，然后才是选库。本文维护状态归属、订阅机制与选型；React 调度细节见[渲染原理](./React渲染原理与并发调度.md)，Effect 请求竞态见[Hooks](./ReactHooks原理与实战避坑.md)。
 
-## 为什么需要状态管理
+## 一、先给状态分类，再决定放在哪里
 
-React 本身通过 `useState` 和 `useReducer` 提供了组件级别的状态管理能力，但当应用规模增长后，会遇到几个典型问题：跨层级组件通信繁琐（props drilling）、共享状态逻辑分散难以维护、服务端状态与客户端状态混杂不清。状态管理库的核心价值就是解决这些问题，让状态的存储、更新和消费变得可预测、可追踪。
+以订单页面为例：当前筛选条件、弹窗是否展开、服务器订单列表、未保存表单，都在影响 UI，却不应全部塞进一个全局对象。
 
-面试中常被问到的切入点是"你在项目中用过哪些状态管理方案，为什么选它"，回答时需要展示对各方案设计理念和适用场景的理解，而不仅仅是 API 层面的使用经验。
+| 状态                   | 主要事实来源   | 生命周期与放置位置         | 常见错误                             |
+| ---------------------- | -------------- | -------------------------- | ------------------------------------ |
+| 弹窗开关、输入草稿     | 当前交互       | 最近的共同拥有者           | 全局保存导致离开页面还残留           |
+| 筛选、排序、页码       | 可分享导航     | URL 与路由                 | URL 和 store 各维护一份、不知听谁的  |
+| 订单、权限结果         | 服务端         | 查询缓存，按资源身份区分   | 请求结果复制到多个 store             |
+| 选中项、跨组件编辑流程 | 客户端领域操作 | 页面级或应用级 store       | 只有 setter，没有允许的状态迁移      |
+| 过滤列表、合计、有效性 | 已有状态       | 读取时派生，必要时缓存计算 | 同时保存源数据与派生数据，更新漏一处 |
+| DOM 实例、计时器句柄   | 外部资源       | ref 与清理生命周期         | 放入可持久化的业务状态               |
 
----
+“全局”不是可复用的同义词。先把状态提升到真正需要共享的范围；只有跨越该范围的需求才扩大作用域。对于同一实体，保存 `selectedId` 并从实体表查对象，通常比再保存一份 `selectedItem` 更不容易陈旧。参考：[状态结构](https://react.dev/learn/choosing-the-state-structure)、[组件间共享状态](https://react.dev/learn/sharing-state-between-components)。
 
-## React 内置方案
+## 二、用状态机消除不可能组合
 
-### Context + useReducer
+`loading/error/success` 三个布尔值允许同时为真。先定义互斥状态和事件，减少需要靠调用顺序维持的隐含约束：
 
-这是 React 官方提供的轻量级状态管理组合，不需要引入任何第三方库。
+```ts
+type SaveState =
+  | { status: "editing"; draft: string }
+  | { status: "saving"; draft: string; requestId: number }
+  | { status: "saved"; draft: string }
+  | { status: "failed"; draft: string; message: string };
+
+type SaveEvent =
+  | { type: "change"; value: string }
+  | { type: "submit"; requestId: number }
+  | { type: "resolve"; requestId: number }
+  | { type: "reject"; requestId: number; message: string };
+
+export function reduceSave(state: SaveState, event: SaveEvent): SaveState {
+  switch (event.type) {
+    case "change":
+      return state.status === "saving"
+        ? state
+        : { status: "editing", draft: event.value };
+    case "submit":
+      return state.status === "saving"
+        ? state
+        : {
+            status: "saving",
+            draft: state.draft,
+            requestId: event.requestId,
+          };
+    case "resolve":
+      return state.status === "saving" && state.requestId === event.requestId
+        ? { status: "saved", draft: state.draft }
+        : state;
+    case "reject":
+      return state.status === "saving" && state.requestId === event.requestId
+        ? { status: "failed", draft: state.draft, message: event.message }
+        : state;
+  }
+}
+```
+
+该教学模型选择“保存中不允许编辑”：界面应同步禁用编辑入口。请求由事件处理器或专门的数据层发起，reducer 只接收结果；`requestId` 用于拒绝旧结果，必须由调用方为一次新提交生成，重放同一操作时保留对应身份。需要保存中继续编辑时，应增加已提交快照与草稿版本，不能悄悄换业务含义。
+
+reducer 必须纯净；ID、时间与随机数应在事件创建时确定并放入 action，不能在 reducer 内调用 `Date.now()` 让相同输入得到不同输出。Immer 的草稿写法改变不可变更新的书写方式，不允许副作用。参考：[Redux 风格指南](https://redux.js.org/style-guide/)。
+
+## 三、Context、selector 与外部快照分别解决什么
+
+### Context 传播的是 Provider 的 value
+
+`useContext` 读取最近 Provider 的 value；前后值用 `Object.is` 比较。值变化会使读取它的消费者接收新值，**给消费者套 memo 不能阻止 Context 更新**。memo 主要优化 props 引起的重复工作，不能冻结组件使用的 Context。
+
+拆开状态与 dispatch Context，能让只读取稳定 dispatch 的组件避免订阅 state；按领域拆 Context 能缩小传播范围。`useMemo` 稳定 Provider 的对象，仅能避免“内容没变却每次创建新对象”的传播；真实数据变动仍须通知读者。需要只订阅对象某个切片时，可选择支持 selector 的方案，也可用薄消费者读取 Context 后把小型 props 传给 memo 子组件。参考：[useContext 的更新规则](https://react.dev/reference/react/useContext)。
+
+### selector 不是不执行，而是比较选中结果
+
+假设 store 保存 `{ profile, todos }`，消费者只选 `profile.name`。更新 todos 后，store 仍可能通知订阅者并重新计算 selector；若结果相同，适配层可避免由这次 store 更新触发组件更新。父组件 render、组件自己的 state 或 Context 仍可能让它重新执行，不能说“只有选中字段改变才会渲染”。
+
+引用稳定性属于契约的一部分：对未变化对象尽量保持引用，对变化路径创建新引用。每次 selector 都返回 `{ name: state.profile.name }` 会创建新对象；是否重渲染取决于库和 API 的比较方式，不能假设默认深比较。
+
+### useSyncExternalStore 建立一致快照协议
+
+外部 store 需要提供订阅、清理以及快照读取；没有变化时 `getSnapshot()` 返回相同结果。在使用该协议的适配中，如果 selector 的新对象直接成为 getSnapshot 的结果，就可能导致反复更新；应选择稳定结果，或使用库所支持的切片比较机制，并按具体版本核对。SSR 还需要请求隔离与匹配的初始快照，不能把所有用户共用的模块单例作为会话 store。
+
+参考：[React 外部订阅](https://react.dev/reference/react/useSyncExternalStore)。
+
+<a id="reducer-context"></a>
+
+### reducer + Context 的最小实现与 Redux 边界
+
+下面示例完整展示“状态拥有者 + 两个读取通道”，无需第三方库：
 
 ```tsx
-// 定义 Context 和 Reducer
-const TodoContext = createContext(null);
-const TodoDispatchContext = createContext(null);
+import {
+  createContext,
+  useContext,
+  useReducer,
+  type Dispatch,
+  type ReactNode,
+} from "react";
 
-function todoReducer(state, action) {
+type State = { count: number };
+type Action = { type: "increment" } | { type: "reset" };
+const StateContext = createContext<State | null>(null);
+const DispatchContext = createContext<Dispatch<Action> | null>(null);
+
+function reducer(state: State, action: Action): State {
   switch (action.type) {
-    case "ADD":
-      return [...state, { id: Date.now(), text: action.text, done: false }];
-    case "TOGGLE":
-      return state.map((todo) =>
-        todo.id === action.id ? { ...todo, done: !todo.done } : todo,
-      );
-    case "DELETE":
-      return state.filter((todo) => todo.id !== action.id);
-    default:
-      throw new Error(`Unknown action: ${action.type}`);
+    case "increment":
+      return { count: state.count + 1 };
+    case "reset":
+      return state.count === 0 ? state : { count: 0 };
   }
 }
 
-// Provider 组件
-function TodoProvider({ children }) {
-  const [todos, dispatch] = useReducer(todoReducer, []);
+export function CounterProvider({ children }: { children: ReactNode }) {
+  const [state, dispatch] = useReducer(reducer, { count: 0 });
   return (
-    <TodoContext.Provider value={todos}>
-      <TodoDispatchContext.Provider value={dispatch}>
+    <StateContext.Provider value={state}>
+      <DispatchContext.Provider value={dispatch}>
         {children}
-      </TodoDispatchContext.Provider>
-    </TodoContext.Provider>
+      </DispatchContext.Provider>
+    </StateContext.Provider>
   );
 }
 
-// 消费端使用自定义 Hook
-function useTodos() {
-  return useContext(TodoContext);
+export function useCount() {
+  const state = useContext(StateContext);
+  if (state === null) throw new Error("useCount 需要 CounterProvider");
+  return state.count;
 }
-function useTodoDispatch() {
-  return useContext(TodoDispatchContext);
-}
-```
 
-**核心原理**：Context 本质上是一个依赖注入机制，Provider 将值注入组件树，Consumer 通过 `useContext` 订阅。当 Provider 的 `value` 引用变化时，所有消费该 Context 的组件都会重新渲染。
-
-**性能陷阱**：Context 没有 selector 机制，任何 value 变化都会导致所有消费者重渲染。常见的优化手段是将 state 和 dispatch 拆分到不同的 Context 中（如上面的例子），以及用 `React.memo` 包裹消费组件。
-
-**适用场景**：主题切换、用户认证信息、国际化语言包等更新频率低的全局状态。不适合频繁更新的状态（如表单输入、动画状态）。
-
----
-
-## Redux：可预测的状态容器
-
-Redux 是 React 生态中最经典的状态管理方案，核心思想来自 Flux 架构和 Elm 语言。
-
-### 三大原则
-
-Redux 的设计围绕三个核心原则展开：单一数据源（整个应用的状态存储在一棵对象树中）、状态只读（唯一改变状态的方式是触发 action）、纯函数修改（通过 reducer 纯函数来描述状态如何变化）。
-
-### Redux Toolkit（RTK）
-
-现代 Redux 开发推荐使用 Redux Toolkit，它大幅简化了样板代码：
-
-```tsx
-import { createSlice, configureStore } from "@reduxjs/toolkit";
-
-// 创建 Slice（集成了 action + reducer）
-const counterSlice = createSlice({
-  name: "counter",
-  initialState: { value: 0, history: [] },
-  reducers: {
-    increment(state) {
-      // RTK 内部使用 Immer，可以直接"修改"状态
-      state.value += 1;
-      state.history.push({ action: "increment", time: Date.now() });
-    },
-    decrement(state) {
-      state.value -= 1;
-      state.history.push({ action: "decrement", time: Date.now() });
-    },
-    incrementByAmount(state, action) {
-      state.value += action.payload;
-    },
-  },
-});
-
-export const { increment, decrement, incrementByAmount } = counterSlice.actions;
-
-// 创建 Store
-const store = configureStore({
-  reducer: {
-    counter: counterSlice.reducer,
-  },
-  // RTK 默认集成了 redux-thunk 和开发环境的序列化检查中间件
-});
-```
-
-### 中间件机制
-
-Redux 中间件是面试重点。中间件本质上是对 `dispatch` 方法的增强，采用洋葱模型（类似 Koa）：
-
-```tsx
-// 中间件签名：store => next => action => result
-const loggerMiddleware = (store) => (next) => (action) => {
-  console.log("dispatching:", action.type);
-  console.log("prev state:", store.getState());
-  const result = next(action); // 调用下一个中间件或原始 dispatch
-  console.log("next state:", store.getState());
-  return result;
-};
-```
-
-`redux-thunk` 的实现非常简洁，核心只有几行代码：如果 action 是函数就执行它并传入 dispatch 和 getState，否则直接传给下一个中间件。这使得我们可以在 action creator 中编写异步逻辑。
-
-### RTK Query
-
-RTK Query 是 Redux Toolkit 内置的数据请求和缓存方案，类似于 React Query 但与 Redux 深度集成：
-
-```tsx
-import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query/react";
-
-const apiSlice = createApi({
-  reducerPath: "api",
-  baseQuery: fetchBaseQuery({ baseUrl: "/api" }),
-  tagTypes: ["User"],
-  endpoints: (builder) => ({
-    getUsers: builder.query({
-      query: () => "/users",
-      providesTags: ["User"],
-    }),
-    addUser: builder.mutation({
-      query: (newUser) => ({
-        url: "/users",
-        method: "POST",
-        body: newUser,
-      }),
-      invalidatesTags: ["User"], // 自动重新请求 getUsers
-    }),
-  }),
-});
-
-export const { useGetUsersQuery, useAddUserMutation } = apiSlice;
-```
-
----
-
-## Zustand：极简主义的状态管理
-
-Zustand 是近年来增长最快的 React 状态管理库，以极简的 API 和优秀的性能著称。
-
-### 核心用法
-
-```tsx
-import { create } from "zustand";
-
-// 创建 store，不需要 Provider
-const useStore = create((set, get) => ({
-  count: 0,
-  users: [],
-
-  increment: () => set((state) => ({ count: state.count + 1 })),
-  decrement: () => set((state) => ({ count: state.count - 1 })),
-
-  // 异步操作直接写，不需要中间件
-  fetchUsers: async () => {
-    const response = await fetch("/api/users");
-    const users = await response.json();
-    set({ users });
-  },
-
-  // 通过 get() 访问当前状态
-  getDoubleCount: () => get().count * 2,
-}));
-
-// 组件中使用 - 通过 selector 精确订阅
-function Counter() {
-  // 只有 count 变化时才重渲染，users 变化不会触发
-  const count = useStore((state) => state.count);
-  const increment = useStore((state) => state.increment);
-  return <button onClick={increment}>{count}</button>;
+export function IncrementButton() {
+  const dispatch = useContext(DispatchContext);
+  if (dispatch === null)
+    throw new Error("IncrementButton 需要 CounterProvider");
+  return <button onClick={() => dispatch({ type: "increment" })}>加一</button>;
 }
 ```
 
-### 实现原理
+拆分让 IncrementButton 不订阅 StateContext，但父组件更新仍可能使它 render。示例没有 selector、中间件、外部 getState 或持久化；它不是 Redux 全功能替代品。React reducer 的 action 可采用应用定义的类型，不是运行时只接受普通对象；Redux 的基础 dispatch 与中间件有另一套契约。
 
-Zustand 的核心实现非常精巧，大约只有 40 行代码。它基于发布-订阅模式，内部维护一个 state 对象和一个 listeners 集合。`set` 方法更新 state 并通知所有 listener，每个 `useStore(selector)` 调用会注册一个 listener，在 listener 回调中通过 `Object.is` 比较 selector 的返回值是否变化来决定是否触发组件重渲染。
+Redux store 在一次同步 dispatch 返回后可通过 getState 读取新状态；React dispatch 安排后续 render，当前闭包 state 不立即改变。因此用 `() => state` 捕获旧 render 来模拟 thunk 的 getState，会产生语义差异，异步之后尤其明显。需要此契约时使用真正的外部 store，不继续给 Context 拼一个看似相同的接口。
 
-```tsx
-// 简化版核心实现
-function createStore(createState) {
-  let state;
-  const listeners = new Set();
+Redux 中间件通过 `store => next => action => result` 包装 dispatch，thunk 可处理函数 action；reducer 组合则把根状态分给各子 reducer。二者分别解决执行扩展和状态拆分，不能混同。Redux Toolkit 提供 configureStore/createSlice 等工具，React Redux 提供 Provider/useSelector 等 React 绑定，二者配合使用。
 
-  const getState = () => state;
+参考：[reducer 与 Context](https://react.dev/learn/scaling-up-with-reducer-and-context)、[Redux store](https://redux.js.org/api/store)、[Redux 中间件](https://redux.js.org/understanding/history-and-design/middleware)。
 
-  const setState = (partial) => {
-    const nextState = typeof partial === "function" ? partial(state) : partial;
-    if (!Object.is(nextState, state)) {
-      state = Object.assign({}, state, nextState);
-      listeners.forEach((listener) => listener(state));
-    }
-  };
+## 四、按更新模型比较方案
 
-  const subscribe = (listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  };
+| 方案                       | 更新与依赖模型                        | 有价值的场景                   | 必须承担的约束                               |
+| -------------------------- | ------------------------------------- | ------------------------------ | -------------------------------------------- |
+| useState / useReducer      | React 内部状态与显式事件              | 局部交互、页面流程             | 明确拥有者与状态迁移                         |
+| Context + reducer          | 树内注入、value 传播                  | 作用域配置与共享状态           | 拆传播范围，避免一个 Context 承载全部变化    |
+| Redux Toolkit              | action → reducer → store → selector   | 需要显式事件、回放与统一工具链 | 纯 reducer、可序列化数据、切片边界           |
+| Zustand                    | store 动作 + selector 订阅            | 希望较小 API、显式控制共享范围 | 不可变更新、稳定 selector、实例生命周期      |
+| MobX                       | observable 读取追踪、computed、action | 领域对象关系和派生值较丰富     | 理解追踪发生在哪次同步读取，异步更新边界明确 |
+| Jotai                      | atom 与派生依赖图                     | 多个状态单元之间的组合         | atom 身份稳定，store/Provider 生命周期明确   |
+| TanStack Query / RTK Query | 资源 key、异步缓存、失效与重新获取    | 服务端数据                     | 身份隔离、陈旧策略、错误与写后收敛           |
 
-  state = createState(setState, getState);
-  return { getState, setState, subscribe };
-}
+不以没有版本、构建条件和采样时点的包体积、下载量或“适合公司规模”排名作结论。库可以组合，前提是它们分别拥有不同事实；例如页面交互用 Zustand、服务端资源用查询缓存，比把同一订单复制进两份状态更清楚。
+
+RTK Query 的缓存失效是否立即重新请求还取决于活跃订阅等条件，不能把 `invalidatesTags` 简化成无条件 fetch。MobX 追踪的是受追踪函数执行中读取的 observable 属性；异步回调里才发生的读取不自动属于此前那次追踪。Jotai 的 atom 定义本身不是“全局状态值”，值由对应 store 保存；Provider 可用于隔离作用域。
+
+参考：[Redux 官方用法](https://redux.js.org/style-guide/)、[MobX 依赖追踪](https://mobx.js.org/understanding-reactivity.html)、[Jotai atom 与 store](https://github.com/pmndrs/jotai/blob/main/docs/core/atom.mdx)。
+
+## 五、服务端状态：缓存 key 是资源身份
+
+`['orders', tenantId, { page, status }]` 描述的是某租户、某页、某筛选条件下的资源。影响查询结果的输入遗漏在 key 外，会让不同请求复用错误结果。权限变化、账号切换也必须参与隔离策略；不把凭据本身写入 key 或日志。
+
+```text
+查询输入 → 资源 key → 缓存条目 → 订阅 UI
+写请求   → 服务端确认 → 更新已知结果 / 标记相关 key 陈旧
+                                      → 必要时重新获取 → 最终收敛
 ```
 
-### 中间件生态
+乐观更新是在服务端结果未确认时显示预测值，必须定义失败回退、并发写覆盖与最终重新获取。两个乐观修改重叠时，第二次失败不能盲目恢复整份旧快照，把第一次成功也抹掉。按实体/版本关联 mutation，或者序列化同一实体的写入，并以最终服务端结果收敛。
 
-Zustand 通过函数组合的方式支持中间件，常用的有 `persist`（持久化）、`devtools`（Redux DevTools 集成）、`immer`（不可变更新）：
+Actions、`useOptimistic` 和 Transition 提供 React 交互语义，不自动成为长期查询缓存或网络幂等协议。不要认为采用新 API 后就不需要资源 key、失效规则和请求取消。参考：[TanStack Query 查询 key](https://tanstack.com/query/latest/docs/framework/react/guides/query-keys)、[现代 React API](./React现代API与ServerComponents.md)。
 
-```tsx
-import { create } from "zustand";
-import { persist, devtools } from "zustand/middleware";
-import { immer } from "zustand/middleware/immer";
+## 六、持久化、水合与退出登录是同一条生命周期
 
-const useStore = create(
-  devtools(
-    persist(
-      immer((set) => ({
-        todos: [],
-        addTodo: (text) =>
-          set((state) => {
-            state.todos.push({ id: Date.now(), text, done: false });
-          }),
-      })),
-      { name: "todo-storage" },
-    ),
-  ),
-);
-```
+持久化不是把整个 store `JSON.stringify` 即可：先选择允许保存的字段，标记结构版本，再定义迁移、损坏数据回退和有效期。浏览器存储读出来仍需运行时校验；函数、DOM、Promise 和请求控制器不应进入业务持久化快照。
 
----
+SSR 场景按请求创建 store，客户端用该请求安全序列化的初值水合。不要在首次 render 就读浏览器存储覆盖初值导致水合不一致。退出或换账号时，清理对应查询缓存、持久化数据和在途请求；使用会话代次或资源身份防止旧请求回来重建前一个账号的状态。原理见[SSR 与请求隔离](./ReactSSR实现原理.md)。
 
-## MobX：响应式状态管理
+## 七、选型实验与排障
 
-MobX 是基于**观察者模式**的响应式状态管理库，设计哲学与 Redux 截然相反——它不强调不可变数据和单向数据流，而是通过让状态变得"可观察"，自动追踪依赖并触发更新。在 Angular/Vue 生态中类似的思想随处可见，MobX 把这套机制带进了 React。
+用同一条实际用户路径对比候选，而不是比较最短的 Counter 代码：输入筛选、切页、编辑、保存失败、切账号、返回页面。观察状态归属是否唯一、更新传播是否合理、失败能否恢复，以及调试时能否还原事件顺序。
 
-### 核心概念
+| 症状             | 先找的证据                        | 优先检查                                |
+| ---------------- | --------------------------------- | --------------------------------------- |
+| 无关区域频繁更新 | Profiler 与订阅值                 | Provider value、selector 引用、父级更新 |
+| UI 不更新        | 修改前后引用与订阅范围            | 原地修改对象、读了未订阅数据            |
+| 页面串账号数据   | 请求 key、store 创建位置          | 模块单例、缓存隔离、退出清理            |
+| 页面不断渲染     | getSnapshot/selector 连续读取结果 | 每次构造新对象、Effect 反写派生 state   |
+| 保存结果倒退     | 请求/实体版本与完成顺序           | 旧响应覆盖、并发乐观回退                |
 
-MobX 有三个核心角色：
+**问题：为什么 Context value 真实变化时，memo 不能替消费者跳过更新？**
 
-- **Observable**：可观察的状态，相当于数据源
-- **Computed**：由 observable 派生的计算值，自动缓存，依赖不变不重算
-- **Action**：修改 observable 的函数，推荐在 strict mode 下强制要求所有状态变更必须在 action 内发生
+答案填写：
 
-```tsx
-import { makeAutoObservable, runInAction } from "mobx";
-import { observer } from "mobx-react-lite";
+> （在此填写）
+> 核对：Context 是组件单独订阅的输入，memo 的 props 比较不能替代这份依赖。
 
-// 定义 Store 类
-class TodoStore {
-  todos = [];
-  filter = "all"; // 'all' | 'active' | 'done'
+**练习：为订单页画出状态归属，再设计一次“保存期间切换账号”的恢复流程。**
 
-  constructor() {
-    // 自动将所有属性变为 observable，方法变为 action
-    makeAutoObservable(this);
-  }
+答案填写：
 
-  // action：直接"修改"状态，MobX 内部处理响应式更新
-  addTodo(text) {
-    this.todos.push({ id: Date.now(), text, done: false });
-  }
-
-  toggleTodo(id) {
-    const todo = this.todos.find((t) => t.id === id);
-    if (todo) todo.done = !todo.done;
-  }
-
-  setFilter(filter) {
-    this.filter = filter;
-  }
-
-  // computed：依赖变化时自动重算，组件读取时返回缓存值
-  get filteredTodos() {
-    if (this.filter === "active") return this.todos.filter((t) => !t.done);
-    if (this.filter === "done") return this.todos.filter((t) => t.done);
-    return this.todos;
-  }
-
-  get doneCount() {
-    return this.todos.filter((t) => t.done).length;
-  }
-
-  // 异步 action：需要用 runInAction 包裹状态变更
-  async fetchTodos() {
-    const response = await fetch("/api/todos");
-    const data = await response.json();
-    // 异步回调中的状态修改必须放在 runInAction 内
-    runInAction(() => {
-      this.todos = data;
-    });
-  }
-}
-
-// 创建 store 实例（可以是单例，也可以用 React Context 注入）
-const todoStore = new TodoStore();
-
-// 用 observer 包裹组件，自动订阅用到的 observable
-const TodoList = observer(function TodoList() {
-  return (
-    <ul>
-      {todoStore.filteredTodos.map((todo) => (
-        <li
-          key={todo.id}
-          style={{ textDecoration: todo.done ? "line-through" : "none" }}
-          onClick={() => todoStore.toggleTodo(todo.id)}
-        >
-          {todo.text}
-        </li>
-      ))}
-      <p>已完成：{todoStore.doneCount}</p>
-    </ul>
-  );
-});
-```
-
-### 响应式原理
-
-MobX 通过 ES5 的 `Object.defineProperty`（或 ES6 Proxy）拦截对 observable 属性的读取和写入：
-
-- **读取时（track）**：记录"当前是谁在读我"，建立依赖关系图
-- **写入时（trigger）**：通知所有依赖这个属性的 computed/reaction 重新计算或触发更新
-
-`observer(Component)` 本质上是在组件渲染期间开启一个 "autorun"，记录这次渲染读取了哪些 observable。下次这些 observable 变化时，组件自动重渲染，且只重渲染真正用到该数据的组件。这种**细粒度的自动订阅**是 MobX 性能好的核心原因。
-
-### 与 Redux 的对比视角
-
-|            | MobX                     | Redux                       |
-| ---------- | ------------------------ | --------------------------- |
-| 数据可变性 | 直接修改（Mutable）      | 不可变（Immutable）         |
-| 更新方式   | 自动追踪依赖，响应式触发 | 手动 dispatch action        |
-| 样板代码   | 极少                     | 较多（RTK 已大幅减少）      |
-| 调试能力   | 较弱（状态变更分散）     | 强（时间旅行、action 日志） |
-| 适合团队   | 小团队、快速迭代         | 大团队、需要严格规范        |
-
-### 适用场景
-
-MobX 特别适合**数据模型复杂、对象关系深**的应用（如 ERP、复杂表单、数据可视化编辑器），因为 OOP 的 Store 类写法能很自然地建模领域对象。在有 Angular/Vue 背景的团队中接受度也更高。缺点是代码风格和其他 React 状态管理库差异较大，混用时会产生心智割裂；同时由于状态可以随处修改，大型项目中需要额外的纪律约束。
-
----
-
-## Jotai：原子化状态管理
-
-> **说明**：Jotai 在实际项目中使用范围较小，主流选型通常在 Redux、Zustand、MobX 中产生。但 Jotai 的原子化模型有其独特的设计价值，在状态依赖关系复杂的场景下仍值得了解。面试中提到它会加分，但不作为首选推荐。
-
-Jotai 受 Recoil 启发，采用自底向上的原子化（atomic）模型，每个状态单元称为一个 atom。
-
-### 核心概念
-
-```tsx
-import { atom, useAtom, useAtomValue, useSetAtom } from "jotai";
-
-// 基础 atom
-const countAtom = atom(0);
-const nameAtom = atom("");
-
-// 派生 atom（只读）- 类似 computed/selector
-const doubleCountAtom = atom((get) => get(countAtom) * 2);
-
-// 派生 atom（可写）
-const incrementAtom = atom(
-  null, // 读取值为 null
-  (get, set) => {
-    set(countAtom, get(countAtom) + 1);
-  },
-);
-
-// 异步 atom
-const userAtom = atom(async () => {
-  const response = await fetch("/api/user");
-  return response.json();
-});
-
-// 组件中使用
-function Counter() {
-  const [count, setCount] = useAtom(countAtom);
-  const doubleCount = useAtomValue(doubleCountAtom); // 只读
-  const increment = useSetAtom(incrementAtom); // 只写
-
-  return (
-    <div>
-      <p>
-        Count: {count}, Double: {doubleCount}
-      </p>
-      <button onClick={increment}>+1</button>
-    </div>
-  );
-}
-```
-
-**设计理念**：Jotai 的 atom 是最小粒度的状态单元，组件只订阅自己用到的 atom，天然避免了不必要的重渲染。与 Zustand 的"一个大 store"模式不同，Jotai 鼓励将状态拆分成尽可能小的原子，通过派生 atom 组合出复杂状态。
-
-**适用场景**：状态之间存在复杂依赖关系的场景（如表单联动、数据可视化配置面板），以及需要细粒度渲染控制的场景。
-
----
-
-## 方案横向对比
-
-### 一张表看清所有方案
-
-| 维度              | Context + useReducer | Redux (RTK)      | Zustand              | MobX                 | Jotai               |
-| ----------------- | -------------------- | ---------------- | -------------------- | -------------------- | ------------------- |
-| **设计模式**      | 依赖注入             | Flux 单向数据流  | 发布订阅             | 响应式（观察者）     | 原子化              |
-| **数据结构**      | 树形 Context         | 单一 Store 树    | 单一 Store           | 可观察对象/类        | 分散原子图          |
-| **状态可变性**    | 不可变               | 不可变（Immer）  | 不可变（Immer 可选） | **可变**（直接修改） | 不可变              |
-| **更新方式**      | dispatch action      | dispatch action  | 直接调用函数         | 直接修改属性         | set atom            |
-| **精确订阅**      | ❌ 无 selector       | ✅ useSelector   | ✅ selector          | ✅ observer 自动追踪 | ✅ 原子级订阅       |
-| **样板代码**      | 少                   | 中（RTK 已优化） | **极少**             | 少                   | 少                  |
-| **学习曲线**      | 低                   | 高               | **最低**             | 中（OOP 思维）       | 中                  |
-| **需要 Provider** | ✅ 必须              | ✅ 必须          | ❌ 不需要            | 可选                 | ❌ 不需要           |
-| **DevTools 支持** | ❌                   | ✅ 一流          | ✅（中间件）         | ✅ MobX DevTools     | ✅ jotai-devtools   |
-| **异步处理**      | 手动                 | thunk / saga     | 直接 async           | runInAction          | async atom          |
-| **服务端状态**    | ❌                   | ✅ RTK Query     | 配合 TanStack Query  | 配合 TanStack Query  | 配合 TanStack Query |
-| **包体积**        | 0（内置）            | ~40KB            | **~1KB**             | ~16KB                | ~3KB                |
-| **npm 周下载量**  | —                    | ~8M（redux）     | ~4M                  | ~1.5M                | ~700K               |
-| **适合规模**      | 小型                 | 中大型           | 小~中型              | 中型（复杂模型）     | 中型（复杂依赖）    |
-| **典型使用方**    | 小应用/组件库        | 企业级应用       | 个人/中小项目        | ERP/编辑器类         | 原子化 UI 状态      |
-
-### 选型决策树
-
-```
-你的项目需要状态管理吗？
-│
-├─ 状态只在少数几个组件间共享，更新不频繁
-│   └─ Context + useReducer（无需引入额外依赖）
-│
-├─ 快速开发，追求极简 API
-│   └─ Zustand ✅（主流推荐，npm 下载量第二）
-│
-├─ 大型团队 / 需要严格规范 / 复杂异步流程
-│   └─ Redux Toolkit ✅（生态最成熟，调试能力最强）
-│
-├─ 有复杂的领域模型（嵌套对象、对象关系）/ 来自 OOP 背景
-│   └─ MobX（响应式，天然支持 class 模型）
-│
-└─ 状态之间有复杂依赖关系，需要细粒度派生
-    └─ Jotai（原子化，适合联动表单/可视化配置）
-
-另外：服务端数据（接口请求）推荐单独用 TanStack Query 管理，
-     不要混进客户端状态管理库里。
-```
-
-### 现实项目中的分布
-
-根据 2024 年 npm 下载量和社区调查：
-
-- **Redux**：仍是企业级项目首选，历史项目存量大，RTK 已大幅改善开发体验
-- **Zustand**：增长最快，新项目首选，简单直接，越来越多中小团队从 Redux 迁移过来
-- **MobX**：在特定领域（复杂数据模型、来自 Angular 的团队）有稳定用户群
-- **Jotai / Recoil**：实际项目使用偏少，Recoil 已停止维护，Jotai 社区还在活跃但规模较小
-
-### 选型建议
-
-```
-新项目首选：Zustand（小~中型）/ Redux Toolkit（大型/团队）
-旧项目迁移：RTK 是 Redux 的直接升级，迁移成本低
-复杂领域模型：MobX（OOP 写法更自然）
-了解即可：Jotai（面试加分项，实际选型排第四）
-不用在项目里混用多个状态管理库，选一个就够
-```
-
----
-
-## 面试高频问题
-
-### "Redux 和 Zustand 的核心区别是什么？"
-
-从架构层面看，Redux 遵循严格的 Flux 架构，要求通过 action → reducer 的方式更新状态，这种约束带来了可预测性和可追溯性（每次状态变化都有明确的 action 记录）。Zustand 则去掉了这些约束，允许直接通过函数修改状态，更加灵活但也意味着在大型团队中可能缺少统一的更新模式。从实现层面看，Redux 依赖 React Context 传递 store 引用（需要 Provider），Zustand 则是模块级别的 store（不需要 Provider），这使得 Zustand 在跨组件树共享状态时更加方便。
-
-### "为什么 Context 不适合做高频更新的状态管理？"
-
-Context 的更新机制是：当 Provider 的 value 发生变化时，所有调用了 `useContext` 的组件都会重新渲染，无论它们是否真正使用了变化的那部分数据。这意味着如果把一个包含多个字段的对象作为 Context value，任何一个字段的变化都会导致所有消费者重渲染。虽然可以通过拆分 Context、使用 `React.memo` 等方式优化，但这些都是 workaround，不如 Zustand/Redux 的 selector 机制来得直接。React 团队也在探索 `useContextSelector` 这样的 API，但目前还没有正式发布。
-
-### "如何区分服务端状态和客户端状态？"
-
-服务端状态是指来源于服务端的数据（如用户列表、商品信息），它的特点是：数据的所有权在服务端、可能被其他用户修改、需要处理缓存和失效策略。客户端状态是指只存在于前端的数据（如 UI 状态、表单输入、主题设置），它的特点是：数据的所有权在客户端、同步且可预测。最佳实践是用 TanStack Query 或 RTK Query 管理服务端状态（它们提供了缓存、重试、轮询、乐观更新等能力），用 Zustand/Jotai 等管理客户端状态，避免把所有状态都塞进一个 Redux store 里。
+> （在此填写状态拥有者、资源 key、取消策略、旧结果拒绝条件与验证步骤）

@@ -1,198 +1,96 @@
-# JWT（JSON Web Token）详解
+# JWT原理详解
 
-## 面试高频考点
+JWT 是声明格式，常见的签名 JWT 用来让接收方验证声明的完整性与来源。它不自动提供实时撤销、资源授权或跨域访问。会话架构与双 Token 刷新统一见[Token 机制](./Token机制详解.md)。
 
-1. JWT 的结构是什么？三部分分别是什么？
-2. JWT 和 Session 的核心区别是什么？各自适合什么场景？
-3. JWT 如何实现无状态认证？服务端如何验证 JWT 的合法性？
-4. JWT 的安全问题有哪些？如何防止 token 被盗用？
-5. JWT 的 access token 和 refresh token 分别是什么？为什么要分开？
+## 一、三段结构指的是常见 JWS 紧凑序列化
 
----
-
-## JWT 是什么
-
-JSON Web Token（JWT）是一种开放标准（RFC 7519），定义了一种**紧凑且自包含**的方式，用于在各方之间以 JSON 对象安全传输信息。常用于**无状态身份认证**和**跨域认证**场景。
-
-参考：[阮一峰 JWT 入门教程](https://www.ruanyifeng.com/blog/2018/07/json_web_token-tutorial.html)
-
----
-
-## JWT 结构
-
-JWT 由三部分组成，用 `.` 分隔：
-
-```
-Header.Payload.Signature
+```text
+base64url(header) . base64url(payload) . base64url(signature)
 ```
 
-### Header（头部）
+Header 指定算法等元信息，Payload 存声明，签名保护前两段。Base64URL 是编码，不是加密，签名 JWT 的正文通常可被持有者读取。JWT 也可以采用 JWE 等保护形式，不能把“所有 JWT 都只有三段且从不加密”当作定义。
 
 ```json
 {
-  "alg": "HS256", // 签名算法（HS256 / RS256 等）
-  "typ": "JWT" // token 类型
+  "alg": "RS256",
+  "typ": "JWT"
 }
 ```
-
-### Payload（载荷）
-
-包含声明（Claims）——关于实体（用户）和其他数据的陈述：
 
 ```json
 {
-  "sub": "1234567", // subject，通常是用户 ID
-  "name": "张三",
-  "role": "admin",
-  "iat": 1700000000, // issued at，签发时间（Unix 时间戳）
-  "exp": 1700003600 // expiration，过期时间
+  "iss": "https://issuer.example.com",
+  "aud": "orders-api",
+  "sub": "user-example",
+  "exp": 1893459600,
+  "iat": 1893456000,
+  "jti": "example-request-identity"
 }
 ```
 
-> ⚠️ Payload 只是 Base64URL 编码，**不是加密**，任何人都可以解码读取。**不要在 Payload 中存储密码等敏感信息！**
+这些是结构示意，不是可用凭据。`exp/iat/nbf` 等 NumericDate 通常按自 Unix epoch 起的秒计；不要直接和 JavaScript 毫秒时间戳混比。声明是否必需、允许多少时钟偏差，由应用协议明确。
 
-### Signature（签名）
+参考：[RFC 7519 JWT](https://www.rfc-editor.org/rfc/rfc7519)、[RFC 7515 JWS](https://www.rfc-editor.org/rfc/rfc7515)。
 
-```
-HMACSHA256(
-  base64UrlEncode(header) + "." + base64UrlEncode(payload),
-  secret
-)
-```
+## 二、对称与非对称签名影响信任分布
 
-签名用于验证 token 没有被篡改。只有持有 `secret` 的服务端才能验证签名是否有效。
+HS256 用共享密钥做 MAC：能验证的服务通常也掌握可签发的秘密。RS256 等非对称方案由私钥签名、公钥验证，可将验证能力与签发能力分离。这里公钥能验证，不能笼统说“只有持有 secret 才能验证所有 JWT”。
 
----
+算法选择是接收方政策，不是相信来路不明 Header 的指令。固定允许的算法与密钥用途，拒绝混淆不同算法类型；`kid` 只应在可信密钥集合中选择，不能直接拼成任意文件路径或远程 URL。
 
-## JWT 认证流程
+使用成熟库执行密码学操作；教学笔记不手写签名验证器。轮换密钥时考虑旧 Token 剩余寿命、密钥缓存刷新、失败重试和退役窗口。签名通过只能证明对应密钥下的数据未被篡改，不证明用户当下仍有权限。
 
-```
-1. 用户登录（POST /login，发送用户名+密码）
-2. 服务端验证成功 → 生成 JWT → 返回给客户端
-3. 客户端存储 JWT（localStorage / sessionStorage / httpOnly Cookie）
-4. 后续请求在 Header 中携带 JWT：
-   Authorization: Bearer <token>
-5. 服务端接收请求 → 验证签名 → 解析 Payload → 识别用户
-```
+参考：[RFC 8725 算法验证与密钥约束](https://www.rfc-editor.org/rfc/rfc8725#section-3.1)。
 
----
+## 三、验证不是 decode 后看 exp
 
-## JWT vs Session 对比
-
-| 维度 | JWT | Session |
-| --- | --- | --- |
-| **存储位置** | 客户端 | 服务端（Redis/内存/DB） |
-| **有无状态** | 无状态 ✅ | 有状态 |
-| **可扩展性** | 好（无需共享存储） | 差（分布式需共享 Redis） |
-| **跨域支持** | 好（放 Header） | 受限（依赖 Cookie SameSite） |
-| **主动失效** | 难（需黑名单，破坏无状态） | 容易（删除服务端 session） |
-| **安全性** | 中（payload 可解码，签名防篡改） | 较高（数据在服务端） |
-| **适合场景** | 前后端分离 / 微服务 / 移动端 | 传统服务端渲染 / 单体服务 |
-
----
-
-## JWT 安全问题与防护
-
-### 1. 算法漏洞：alg=none 攻击
-
-早期 JWT 库允许客户端指定 `"alg": "none"` 跳过签名验证。
-
-**防护**：服务端强制指定算法，不接受 `none`。
-
-### 2. 密钥强度不足
-
-HS256 密钥如果太弱，可被暴力破解。
-
-**防护**：密钥长度 ≥ 256 bit，从环境变量读取，不要硬编码。
-
-### 3. Token 被盗用（XSS）
-
-如果 token 存在 localStorage，XSS 攻击可直接读走。
-
-**防护**：
-
-- access token 存内存（`sessionStorage` 或 JS 变量）
-- refresh token 存 `httpOnly Cookie`，JS 无法读取
-
-### 4. 无法主动吊销 JWT
-
-JWT 是无状态的，过期前无法直接作废（如踢人下线）。
-
-**解决方案**：
-
-- **黑名单**：将需要吊销的 `jti`（JWT ID）存入 Redis，验证时检查
-- **短有效期**：access token 设 15min，配合 refresh token 自动续期
-- **版本号**：用户表加 `tokenVersion` 字段，JWT 携带版本号，修改密码时版本+1
-
----
-
-## 代码示例
-
-### 服务端生成和验证 JWT（Node.js）
-
-```javascript
-const jwt = require("jsonwebtoken");
-const SECRET = process.env.JWT_SECRET; // 从环境变量读取，勿硬编码
-
-// 登录时生成双 token
-function generateTokens(userId) {
-  const accessToken = jwt.sign(
-    { userId, type: "access" },
-    SECRET,
-    { expiresIn: "15m" }, // access token：短有效期
-  );
-  const refreshToken = jwt.sign(
-    { userId, type: "refresh" },
-    SECRET,
-    { expiresIn: "7d" }, // refresh token：长有效期
-  );
-  return { accessToken, refreshToken };
-}
-
-// 验证 token 中间件
-function authMiddleware(req, res, next) {
-  const token = req.headers.authorization?.split(" ")[1]; // Bearer <token>
-  if (!token) return res.status(401).json({ error: "No token" });
-
-  try {
-    const payload = jwt.verify(token, SECRET);
-    if (payload.type !== "access") throw new Error("Wrong token type");
-    req.user = payload;
-    next();
-  } catch (err) {
-    // TokenExpiredError / JsonWebTokenError
-    return res.status(401).json({ error: "Invalid or expired token" });
-  }
-}
+```text
+限制输入大小与格式
+  → 从可信签发方政策选择算法和密钥
+  → 验证密码学保护
+  → 校验 iss / aud / 有效时间 / 业务要求的声明与类型
+  → 查询必要的会话、撤销或版本状态
+  → 对当前租户、资源和动作做授权
 ```
 
-### 前端存储和携带 JWT
+| 检查             | 防止的问题                                   |
+| ---------------- | -------------------------------------------- |
+| `iss`            | 接受错误签发方的凭证                         |
+| `aud`            | 将发给另一个服务的 Token 用在本服务          |
+| `exp/nbf`        | 使用过期或尚未生效的 Token                   |
+| 明确用途/类型    | 将刷新、登录断言或其他 JWT 当作 Access Token |
+| `sub` 与资源权限 | 把有效身份错误地当成任意数据访问权           |
+| 撤销/版本政策    | 用户退出或权限变化后旧凭证继续被接受         |
 
-```javascript
-// 登录后存储 token
-async function login(username, password) {
-  const res = await fetch("/api/login", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username, password }),
-    credentials: "include", // 允许服务端设置 httpOnly Cookie（存 refresh token）
-  });
-  const { accessToken } = await res.json();
-  // access token 存 sessionStorage（关闭页面自动清除）
-  sessionStorage.setItem("accessToken", accessToken);
-}
+某些库只有传入 issuer/audience 等选项时才执行对应校验；有些声明缺失时也不会自动失败。必须核对库和协议，不把一次 `verify()` 当作上述所有步骤的保证。前端 decode 可用于展示，不作为可信授权判断。
 
-// 每次请求自动携带 token（axios 拦截器）
-axios.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem("accessToken");
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-```
+参考：[RFC 8725 声明与用途校验](https://www.rfc-editor.org/rfc/rfc8725#section-3.8)。
 
----
+## 四、无状态验证与即时撤销之间的取舍
 
-## 相关笔记
+自包含凭证允许资源服务在有公钥与政策的情况下完成局部验证；如果每次还查询撤销表或用户版本，该路径就包含状态依赖。引入状态不代表方案失败，而是满足更快撤销需求的明确代价。
 
-- [Token 认证机制（Token 整体概念与 Access/Refresh Token 设计）](./Token机制详解.md)
-- [双 Token 无感刷新（JWT 的工程落地实践）](./双Token无感刷新.md)
+可选策略包括短有效期、会话内省、按 jti 撤销、用户/设备版本、密钥轮换。不能为了踢下线一个用户就默认更换全部用户共享的签名密钥；也不能声称短有效期保证实时退出。退出前端只删除本地副本，不会让已经泄露的副本自动失效。
+
+与 Session 选型时比较吞吐、验证延迟、撤销时效、权限变化频率和密钥运维，而不是“分布式必须 JWT”。JWT 体积会增加每次请求开销，Cookie/网关头部大小也有限制，不应把整个用户资料塞进 Payload。
+
+## 五、存储、日志与刷新不要在每篇重新实现
+
+sessionStorage 是脚本可读存储，不能当作安全内存；HttpOnly Cookie 限制直接读取但仍需 CSRF 防护。Access Token 与 Refresh Token 的用途、生命周期和存储策略分别设计，Refresh Token 不必是 JWT。这里不再复制全局 Axios 拦截器，统一使用[认证主干的刷新时序与验证矩阵](./Token机制详解.md)。
+
+调试时记录校验失败类别、请求关联 ID 和经过脱敏的签发方标识，不打印完整 Token、密钥、Cookie 或授权头。不可用“先贴出 Token 再分析”的方式排障。
+
+## 六、复述与实验
+
+**问题：签名正确、没有过期的 JWT，为什么还可能必须拒绝？**
+
+答案填写：
+
+> （在此填写）
+> 核对：错误 issuer/audience、尚未生效、用途混淆、已撤销、主体无当前资源权限。
+
+**练习：为验证器设计输入矩阵，逐项列出错误算法、错误受众、缺失必需声明、过期、会话撤销与越权的预期结果。**
+
+答案填写：
+
+> （在此填写拒绝位置与脱敏观测字段；不填写真实凭据）

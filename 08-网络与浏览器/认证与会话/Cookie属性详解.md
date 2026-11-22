@@ -1,178 +1,78 @@
-# Cookie 属性详解
+# Cookie属性详解
 
-## 面试高频考点
+Cookie 是浏览器管理的一组键值及附加属性。理解它要分别回答：能否接受设置、哪些请求会携带、脚本能否读取、什么时候过期。身份方案与刷新状态机见[Token 主干](./Token机制详解.md)，同源/同站区别见[Web 安全](../跨域与安全/Web安全与跨域机制.md)。
 
-1. Cookie 的 HttpOnly 属性有什么作用？为什么能防止 XSS？
-2. SameSite 属性的三个值有什么区别？如何防止 CSRF？
-3. Secure 属性的作用是什么？
-4. 如何实现跨子域共享 Cookie（单点登录场景）？
-5. Cookie 的 Domain 和 Path 属性如何控制访问范围？
+## 一、一次 Cookie 的生命周期
 
----
-
-## Cookie 完整属性一览
-
-| 属性 | 说明 | 示例 |
-| --- | --- | --- |
-| `Name=Value` | Cookie 的键值对 | `token=abc123` |
-| `Domain` | 哪些域名可以访问该 Cookie | `domain=.example.com` |
-| `Path` | 哪些路径下的请求携带该 Cookie | `path=/api` |
-| `Expires` | 绝对过期时间（GMT 格式） | `expires=Fri, 31 Dec 2099 23:59:59 GMT` |
-| `Max-Age` | 相对过期时间（秒），优先级高于 Expires | `max-age=86400` |
-| `HttpOnly` | 禁止 JS 通过 `document.cookie` 读取 | 无值，存在即生效 |
-| `Secure` | 仅通过 HTTPS 传输 | 无值，存在即生效 |
-| `SameSite` | 控制跨站请求是否携带 Cookie | `samesite=Strict` |
-
----
-
-## 关键属性详解
-
-### Domain —— 控制访问域名
-
-`Domain` 指定哪些域名可以接收该 Cookie。
-
-```
-Set-Cookie: token=abc; Domain=.example.com
+```text
+响应 Set-Cookie → 浏览器检查域、前缀、安全与隐私策略 → 存储
+后续请求 → 匹配域/路径/安全传输/同站及凭据策略 → 生成 Cookie 头
+过期或收到匹配的删除指令 → 移除
 ```
 
-- 默认值：当前请求域（`www.example.com`），**不含子域**
-- 设置为 `.example.com`（带前导点）→ 所有子域（`a.example.com`、`b.example.com`）均可访问
-- **单点登录（SSO）场景**：在父域 `.example.com` 设置 Cookie，所有子系统共享登录态
+`Set-Cookie` 是响应字段，前端脚本不能通过普通 fetch 的响应头读取它；加入 `Access-Control-Expose-Headers` 也不能解除这个限制。`HttpOnly` Cookie 虽不向脚本暴露，仍可随 fetch/XHR 请求发送。参考：[MDN Set-Cookie](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)、[Fetch 标准](https://fetch.spec.whatwg.org/)。
 
-> ⚠️ Cookie 的 `Domain` 不能跨越主域（不能让 `a.com` 的 Cookie 被 `b.com` 读取）
+## 二、Domain 与 Path 是发送范围，不是权限边界
 
----
+| 配置                 | 浏览器行为                        | 需要记住的边界                               |
+| -------------------- | --------------------------------- | -------------------------------------------- |
+| 省略 Domain          | host-only，仅匹配设置它的主机     | 通常是会话 Cookie 的更小作用域               |
+| `Domain=example.com` | 匹配该域及符合规则的子域          | 前导点没有额外能力；扩大到子域会扩大信任范围 |
+| 省略 Path            | 从设置响应的 URL 路径计算默认路径 | 并非总是 `/`                                 |
+| `Path=/api`          | 匹配规定的路径范围                | 不是阻止同源脚本访问数据的安全隔离           |
 
-### Path —— 控制访问路径
+一个域不能为无关域或公共后缀任意种 Cookie。是否能跨子域共享也不等于完整 SSO：会话验证、子域接管风险、注销一致性仍需设计。Cookie 不按端口隔离，不能把不同端口当作 Cookie 的安全分区。
 
-```
-Set-Cookie: token=abc; Path=/admin
-```
+删除时要匹配原 Cookie 的名称、Domain/host-only 与 Path 等存储身份；同名不同路径可以共存。只发送同名的 `Max-Age=0`，路径不对可能删不到实际使用的那一项。参考：[Cookie 使用指南](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Cookies)、[Set-Cookie 属性](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)。
 
-只有匹配 `/admin` 路径及其子路径的请求才会携带该 Cookie。默认为 `/`（全站携带）。
+## 三、过期时间与浏览器会话恢复
 
----
+`Max-Age` 是秒数，`Expires` 是绝对日期；两者同时存在时优先使用 Max-Age。省略两者形成会话 Cookie，但浏览器的会话恢复可能恢复它，所以“关浏览器就一定退出登录”不成立。服务端仍需检查会话自身的有效期，不能只依赖浏览器删除。
 
-### Expires / Max-Age —— 过期控制
+示例中的值均为占位符：
 
-```
-# 会话 Cookie（不设置 Expires/Max-Age，关闭浏览器就清除）
-Set-Cookie: temp=1
-
-# 持久 Cookie（7天后过期）
-Set-Cookie: token=abc; Max-Age=604800
-
-# 手动删除 Cookie（将 Max-Age 设为 0 或负数）
-Set-Cookie: token=; Max-Age=0
+```http
+Set-Cookie: __Host-session=<SESSION_VALUE>; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3600
 ```
 
-- `Max-Age > 0`：持久化到本地，到时间自动删除
-- `Max-Age = 0`：立即删除
-- 两者同时存在时，`Max-Age` 优先级高于 `Expires`
+主机会话可使用 `__Host-` 前缀：要求 Secure、Path=/ 且不能设置 Domain，限制 Cookie 被扩大作用域。前缀检查依赖浏览器支持，服务器仍需验证会话；不存在一行配置适合所有登录与嵌入场景。
 
----
+## 四、HttpOnly、Secure 与 SameSite 各挡住什么
 
-### HttpOnly —— 防 XSS
+| 属性     | 主要作用                           | 挡不住什么                         |
+| -------- | ---------------------------------- | ---------------------------------- |
+| HttpOnly | 限制脚本直接读取 Cookie            | XSS 借浏览器发已认证请求、篡改页面 |
+| Secure   | 限制安全传输，localhost 有特定例外 | 服务器泄露、错误授权、恶意脚本操作 |
+| SameSite | 根据同站上下文限制发送             | 所有 CSRF、同站恶意子域、XSS       |
 
-```
-Set-Cookie: token=abc; HttpOnly
-```
+SameSite 判断的是站点，不是 origin；同站子域可以跨源。`Lax` 通常允许符合条件的顶层安全方法导航，不允许普通跨站子资源请求等同使用；GET 不应执行危险写操作。`Strict` 更严格但可能影响外链进入后的登录体验。`None` 需要 Secure，也只是允许跨站发送的必要条件，第三方 Cookie 限制等策略仍可能阻止。
 
-**效果**：JS 代码无法通过 `document.cookie` 读取该 Cookie，彻底防止 XSS 攻击盗取 Cookie。
+不要将“未写 SameSite”与“显式 Lax”完全等同：浏览器默认政策可能包含新近设置 Cookie 的兼容例外。配置应明确，兼容性按目标浏览器验证。`Partitioned` 将 Cookie 按顶层站点分区，要求 Secure；它解决存储隔离问题，不让第三方 Cookie 自动获得跨所有站点的共享身份。
 
-```javascript
-// 有 HttpOnly 的 Cookie，这行代码拿不到 token
-console.log(document.cookie); // token 不会出现在这里
-```
+参考：[MDN 属性与前缀](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)、[CSRF 防护](https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/CSRF)。
 
-> ✅ 敏感 Cookie（sessionId、token）**必须设置** HttpOnly
+## 五、跨源 fetch 要逐层排查
 
----
+对于从页面向跨源 API 的 Cookie 请求，至少检查：
 
-### Secure —— 强制 HTTPS
+1. fetch 是否设置合适的 `credentials`，服务端是否按凭据模式返回精确 origin 和允许凭据字段。
+2. Cookie 自己的 Domain、Path、Secure、SameSite 是否匹配。
+3. 浏览器是否因第三方 Cookie、分区或用户策略阻止发送/设置。
+4. 服务端是否接受该会话，Cookie 是否过期或已撤销。
 
-```
-Set-Cookie: token=abc; Secure
-```
+CORS 决定脚本读取跨源响应的权限，不能代替 Cookie 发送规则；请求发出但脚本读不到响应，与请求没带 Cookie 是不同问题。使用 DevTools 的 Network、Cookies/Issues 记录拒绝原因，日志中只记录是否存在与失败类别，不复制 Cookie 值。
 
-**效果**：该 Cookie 只会在 HTTPS 连接中被传输，HTTP 请求不携带，防止中间人攻击（MITM）截获。
+## 六、自测
 
-> 本地开发（`localhost`）例外，Secure Cookie 在 localhost 也可以传输
+**问题：为什么设置 HttpOnly 后，页面里的 XSS 仍可能执行转账请求？**
 
----
+答案填写：
 
-### SameSite —— 防 CSRF
+> （在此填写）
+> 核对：HttpOnly 阻止直接读取；恶意脚本仍运行在受害页面内，浏览器可能自动附带会话，服务端仍需授权与业务防护。
 
-控制跨站请求（不同站点发出的请求）是否携带 Cookie。
+**练习：Cookie 设置在 `/auth/login` 且省略 Path，再请求 `/api/orders`。写出预期发送结果及如何验证。**
 
-| 值 | 说明 | 跨站 GET | 跨站 POST | 场景 |
-| --- | --- | :-: | :-: | --- |
-| `Strict` | 完全禁止跨站携带 | ❌ | ❌ | 高安全需求（银行） |
-| `Lax` | 允许顶层导航的 GET 跨站携带 | ✅（超链接跳转） | ❌ | 大多数网站（**浏览器默认值**） |
-| `None` | 不限制，跨站都携带 | ✅ | ✅ | 需要跨站携带（第三方 widget、嵌入式登录），**必须同时设置 Secure** |
+答案填写：
 
-```
-# 第三方嵌入场景（必须加 Secure）
-Set-Cookie: token=abc; SameSite=None; Secure
-
-# 大多数业务场景
-Set-Cookie: token=abc; SameSite=Lax
-```
-
-> **CSRF 防护原理**：`SameSite=Strict/Lax` 时，从 `evil.com` 发往 `bank.com` 的请求不会携带 `bank.com` 的 Cookie，CSRF 攻击无法伪造身份。
-
----
-
-## 代码示例
-
-### 服务端设置安全 Cookie（Node.js / Express）
-
-```javascript
-// 登录成功后设置安全 Cookie
-res.cookie("sessionId", sessionId, {
-  httpOnly: true, // 禁止 JS 读取，防 XSS
-  secure: true, // 仅 HTTPS 传输
-  sameSite: "Lax", // 防 CSRF（大多数场景用 Lax）
-  domain: ".example.com", // 允许所有子域访问（SSO 场景）
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7天过期（毫秒）
-  path: "/",
-});
-```
-
-### 前端操作非 HttpOnly Cookie
-
-```javascript
-// 读取指定 Cookie
-function getCookie(name) {
-  const match = document.cookie.match(new RegExp("(^| )" + name + "=([^;]+)"));
-  return match ? decodeURIComponent(match[2]) : null;
-}
-
-// 设置 Cookie（JS 设置的不能加 httpOnly）
-function setCookie(name, value, days = 7) {
-  const expires = new Date(Date.now() + days * 864e5).toUTCString();
-  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${expires}; path=/`;
-}
-
-// 删除 Cookie
-function deleteCookie(name) {
-  document.cookie = `${name}=; max-age=0; path=/`;
-}
-```
-
----
-
-## 最佳实践组合
-
-```
-# 最安全的 Cookie 配置（生产环境推荐）
-Set-Cookie: sessionId=xxx;
-  HttpOnly;          # 防 XSS
-  Secure;            # 强制 HTTPS
-  SameSite=Lax;      # 防 CSRF
-  Domain=.example.com;
-  Path=/;
-  Max-Age=86400;
-```
-
-> **记忆口诀**：**H**ttp**O**nly 防偷，**S**ecure 防窃，**SameSite** 防跨站伪造 🔒
+> （在此填写默认路径推导、浏览器证据与修正方案）
