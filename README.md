@@ -22,6 +22,7 @@
 ```bash
 npm install
 npm test               # 检查确定失效的相对链接
+npm run test:ai        # AI 原理/协议/React 状态离线验证（含 TS 严格检查）
 npm run audit:links    # 严格检查，包括尚未落地的导航双链
 npm run audit:thin     # 扫描低信息量笔记候选
 npm run check:format   # 检查 Markdown 与配置文件格式

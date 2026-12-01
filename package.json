@@ -14,7 +14,11 @@
     "audit:links": "node scripts/audit_links.js",
     "audit:code": "node scripts/check_tutorial_code.mjs",
     "audit:stale": "node scripts/check_stale_refs.mjs",
-    "audit": "npm run audit:links && npm run audit:thin && npm run audit:code && npm run audit:stale"
+    "audit": "npm run audit:links && npm run audit:thin && npm run audit:code && npm run audit:stale",
+    "test:ai": "node scripts/run_ai_labs.mjs test",
+    "lab:tokens": "node scripts/run_ai_labs.mjs tokens",
+    "lab:mechanics": "node scripts/run_ai_labs.mjs mechanics",
+    "lab:probe": "node scripts/run_ai_labs.mjs probe"
   },
   "repository": {
     "type": "git",
@@ -30,6 +34,7 @@
   "homepage": "https://github.com/mengzhu-mmc/web-notes#readme",
   "devDependencies": {
     "husky": "^9.1.7",
+    "js-tiktoken": "1.0.21",
     "lint-staged": "^16.4.0",
     "prettier": "^3.8.3",
     "typescript": "^5.9.3"
