@@ -44,4 +44,5 @@ git clone --depth 1 https://github.com/ERRRC/kaogongzhentizhengliu.git
 
 - **kaogong-naoku**(考公脑库 skill):基于 ERRRC/kaogongzhentizhengliu 的 11,282 题深度标注生成。skill 包 ≠ 仓库本身,clone 仓库得不到 skill,因此**该 skill 已直接复制**到本备份 `04-skill备份\kaogong-naoku\`,无需从 URL 重建。
 - **shenlun-master**(申论训练 skill):融合半月谈白鹭、B站小马哥、袁东方法论的自建 skill,**无公开上游**,已直接复制到 `04-skill备份\shenlun-master\`。
-- 还原 skill:将对应目录整体复制回 `C:\Users\<用户名>\.workbuddy\skills\` 下即可。
+- **kaogong-quiz / shenlun-grader / civil-service-exam**(抽题测验 / 申论批改 / 备考指导 skill):自建、无公开上游,原件在 `C:\Users\<用户名>\.agents\skills\`,2026-12-03 增补复制到 `04-skill备份\`;前两者依赖本目录真题库路径。
+- 还原 skill:kaogong-naoku、shenlun-master 复制回 `C:\Users\<用户名>\.workbuddy\skills\`;civil-service-exam、kaogong-quiz、shenlun-grader 复制回 `C:\Users\<用户名>\.agents\skills\`。
