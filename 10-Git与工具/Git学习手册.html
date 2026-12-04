@@ -1,0 +1,3601 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#17191f" />
+    <meta
+      name="description"
+      content="从同一个文件的三个版本开始，理解 Git 的暂存、快照、分支和救援。含可离线跟做的实验。"
+    />
+    <title>Git 学习手册 · 从心智模型到进阶救援</title>
+    <style>
+      /* Hallmark · macrostructure: Long Document · tone: editorial · anchor hue: amber */
+      /* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 */
+      :root {
+        color-scheme: dark;
+        --bg: oklch(19% 0.009 260);
+        --surface: oklch(23% 0.012 260);
+        --raised: oklch(28% 0.016 260);
+        --fg: oklch(87% 0.014 85);
+        --bright: oklch(96% 0.008 85);
+        --soft: oklch(76% 0.015 260);
+        --quiet: oklch(73% 0.015 260);
+        --line: oklch(38% 0.017 260);
+        --code: oklch(17% 0.01 260);
+        --accent: oklch(81% 0.13 75);
+        --accent-bg: oklch(28% 0.035 75);
+        --inverse: oklch(17% 0.01 260);
+        --blue: oklch(79% 0.1 235);
+        --periwinkle: oklch(83% 0.085 280);
+        --violet: oklch(83% 0.095 310);
+        --orchid: oklch(83% 0.085 310);
+        --amber: var(--accent);
+        --link: var(--blue);
+        --strong: var(--bright);
+        --panel: var(--surface);
+        --panel-edge: var(--line);
+        --edge-ink: var(--soft);
+        --selection: oklch(36% 0.065 240);
+        --inline-bg: var(--raised);
+        --inline-ink: var(--fg);
+        --commit-bg: oklch(29% 0.04 310);
+        --tree-bg: oklch(28% 0.04 240);
+        --blob-bg: oklch(28% 0.035 280);
+        --comment: var(--soft);
+        --literal: var(--accent);
+        --warning-bg: oklch(25% 0.025 75);
+        --warning-edge: oklch(51% 0.07 75);
+        --success: oklch(81% 0.1 155);
+        --error: oklch(82% 0.095 25);
+        --transparent: transparent;
+        --body:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+          "Microsoft YaHei", sans-serif;
+        --serif:
+          "Iowan Old Style", Georgia, "Songti SC", "Noto Serif CJK SC", serif;
+        --mono:
+          ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+        --space-xs: 0.5rem;
+        --space-sm: 1rem;
+        --space-md: 1.5rem;
+        --space-lg: 2rem;
+        --space-xl: 3rem;
+        --space-2xl: 4rem;
+        --radius: 8px;
+        --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+        --text-sm: 0.875rem;
+      }
+      :root[data-theme="light"] {
+        color-scheme: light;
+        --bg: oklch(98% 0.009 85);
+        --surface: oklch(95% 0.012 85);
+        --raised: oklch(91% 0.016 85);
+        --fg: oklch(30% 0.016 260);
+        --bright: oklch(23% 0.012 260);
+        --soft: oklch(43% 0.02 260);
+        --quiet: oklch(44% 0.018 260);
+        --line: oklch(78% 0.015 85);
+        --code: oklch(94% 0.009 85);
+        --accent: oklch(44% 0.095 60);
+        --accent-bg: oklch(92% 0.035 80);
+        --inverse: oklch(99% 0.004 85);
+        --blue: oklch(42% 0.105 245);
+        --periwinkle: oklch(43% 0.11 285);
+        --violet: oklch(43% 0.11 315);
+        --orchid: var(--violet);
+        --selection: oklch(85% 0.07 85);
+        --commit-bg: oklch(92% 0.025 310);
+        --tree-bg: oklch(92% 0.03 240);
+        --blob-bg: oklch(92% 0.02 280);
+        --warning-bg: oklch(95% 0.03 85);
+        --warning-edge: oklch(63% 0.09 75);
+        --success: oklch(39% 0.08 155);
+        --error: oklch(43% 0.14 25);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        overflow-x: clip;
+      }
+      html {
+        scroll-padding-top: 100px;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--fg);
+        font: 16px/1.9 var(--body);
+        -webkit-text-size-adjust: 100%;
+      }
+      ::selection {
+        background: var(--selection);
+        color: var(--bright);
+      }
+      a {
+        color: var(--link);
+        text-underline-offset: 0.25em;
+      }
+      a:hover {
+        text-decoration-thickness: 2px;
+      }
+      :focus-visible {
+        outline: 3px solid var(--accent);
+        outline-offset: 4px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button,
+      .button {
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        background: var(--surface);
+        color: var(--fg);
+        padding: 8px 13px;
+        min-height: 44px;
+        white-space: nowrap;
+        font-size: var(--text-sm);
+      }
+      button:hover,
+      .button:hover {
+        background: var(--raised);
+        color: var(--bright);
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      button[data-state="success"] {
+        color: var(--success);
+      }
+      button[data-state="error"] {
+        color: var(--error);
+      }
+      input,
+      textarea {
+        border: 1px solid var(--line);
+        background: var(--code);
+        color: var(--fg);
+        border-radius: var(--radius);
+        padding: 10px 12px;
+        min-width: 0;
+      }
+      input:disabled,
+      textarea:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+      input::placeholder,
+      textarea::placeholder {
+        color: var(--quiet);
+      }
+      input:hover,
+      textarea:hover {
+        background: var(--surface);
+      }
+      input[type="search"] {
+        width: 100%;
+        height: 48px;
+      }
+      .search-row button {
+        height: 48px;
+      }
+      textarea {
+        width: 100%;
+        min-height: 110px;
+        resize: vertical;
+        line-height: 1.75;
+      }
+      label {
+        display: block;
+        color: var(--bright);
+        margin-bottom: 6px;
+        font-size: var(--text-sm);
+      }
+      .wrap {
+        width: min(100% - 40px, 840px);
+        margin-inline: auto;
+        min-width: 0;
+      }
+      .topbar {
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+        position: sticky;
+        top: 0;
+        z-index: 5;
+      }
+      .topbar-inner {
+        max-width: 1400px;
+        margin: auto;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 24px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: var(--bright);
+        font-weight: 650;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .mark {
+        font: 600 16px var(--mono);
+        color: var(--accent);
+        padding-right: 12px;
+        border-right: 1px solid var(--line);
+      }
+      .tools {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .skip {
+        position: fixed;
+        z-index: 20;
+        left: 12px;
+        top: 8px;
+        transform: translateY(-160%);
+        background: var(--accent);
+        color: var(--inverse);
+        padding: 8px 16px;
+      }
+      .skip:focus {
+        transform: none;
+      }
+      .page-shell {
+        max-width: 1400px;
+        margin: auto;
+      }
+      .sidebar {
+        padding: 20px;
+        border-bottom: 1px solid var(--line);
+      }
+      .sidebar-title {
+        color: var(--soft);
+        font-size: 13px;
+        margin: 0 0 12px;
+      }
+      .toc ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px;
+      }
+      .toc li {
+        margin: 0;
+        min-width: 0;
+      }
+      .toc a {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 10px;
+        color: var(--fg);
+        text-decoration: none;
+        border-left: 2px solid var(--transparent);
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .toc a b {
+        font: 12px var(--mono);
+        color: var(--quiet);
+      }
+      .toc a:hover {
+        background: var(--surface);
+      }
+      .toc a[aria-current="location"] {
+        border-color: var(--accent);
+        background: var(--accent-bg);
+        color: var(--bright);
+      }
+      .toc a[aria-current="location"] b {
+        color: var(--accent);
+      }
+      .sidebar-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        margin: 20px 10px 0;
+        font-size: 13px;
+      }
+      .sidebar-links a {
+        white-space: nowrap;
+      }
+      .reading-status {
+        margin: 24px 10px 0;
+        font-size: 12px;
+        color: var(--quiet);
+      }
+      .reading-status progress {
+        display: block;
+        width: 100%;
+        height: 4px;
+        margin-top: 8px;
+        accent-color: var(--accent);
+      }
+      .mobile-toc {
+        padding: 8px 10px;
+        color: var(--bright);
+      }
+      #nav-details {
+        border: 0;
+        background: none;
+        margin: 0;
+      }
+      #nav-details > summary {
+        border: 0;
+      }
+      header {
+        border-bottom: 1px solid var(--line);
+      }
+      .hero {
+        padding: 48px 0 30px;
+      }
+      .kicker {
+        color: var(--accent);
+        font: 13px var(--mono);
+        margin: 0 0 16px;
+      }
+      h1,
+      h2 {
+        font-family: var(--serif);
+        font-style: normal;
+        font-weight: 650;
+        color: var(--bright);
+        line-height: 1.25;
+        margin: 0;
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      h1 {
+        font-size: clamp(36px, 4.6vw, 58px);
+        letter-spacing: -0.035em;
+      }
+      .subtitle {
+        color: var(--accent);
+        font-size: clamp(18px, 2vw, 23px);
+        margin: 16px 0;
+        line-height: 1.6;
+      }
+      .lede {
+        color: var(--soft);
+        max-width: 42em;
+      }
+      .hero-graph {
+        display: none;
+      }
+      .hero-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 24px;
+        color: var(--quiet);
+        font-size: 13px;
+        padding: 18px 0 26px;
+      }
+      .reader-entry {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        margin-top: 24px;
+      }
+      .reader-entry a {
+        white-space: nowrap;
+        font-size: 14px;
+      }
+      p,
+      ul,
+      ol {
+        margin: 14px 0;
+      }
+      ul,
+      ol {
+        padding-left: 1.4em;
+      }
+      li + li {
+        margin-top: 6px;
+      }
+      strong {
+        font-weight: 650;
+        color: var(--bright);
+      }
+      p,
+      li,
+      td,
+      figcaption {
+        overflow-wrap: break-word;
+      }
+      .layer {
+        padding: 44px 0 32px;
+        border-bottom: 1px solid var(--line);
+        --acc: var(--accent);
+      }
+      .chapter-head {
+        display: block;
+      }
+      .chapter-id {
+        display: none;
+      }
+      h2 {
+        font-size: clamp(27px, 3vw, 36px);
+      }
+      .serial {
+        display: none;
+      }
+      .layer-sub {
+        color: var(--soft);
+        font-size: 16px;
+        margin: 16px 0 28px;
+      }
+      h3 {
+        margin: 36px 0 12px;
+        font-size: 22px;
+        line-height: 1.5;
+        color: var(--bright);
+        font-weight: 650;
+        letter-spacing: -0.015em;
+      }
+      h4 {
+        font-size: 17px;
+        color: var(--bright);
+        margin: 24px 0 12px;
+      }
+      .chapter-end {
+        text-align: right;
+        margin-top: 30px;
+        font-size: 13px;
+      }
+      .chapter-end a {
+        color: var(--quiet);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.88em;
+        background: var(--inline-bg);
+        color: var(--inline-ink);
+        padding: 0.15em 0.35em;
+        border-radius: 4px;
+        overflow-wrap: anywhere;
+      }
+      .status-code {
+        white-space: pre;
+      }
+      .terminal {
+        position: relative;
+        border-left: 2px solid var(--line);
+        margin: 20px 0;
+        background: var(--code);
+        color: var(--fg);
+      }
+      .code-title {
+        padding: 10px 16px 0;
+        color: var(--soft);
+        font-size: 12px;
+        line-height: 1.6;
+      }
+      .terminal.has-copy .code-title {
+        padding-right: 84px;
+        min-height: 48px;
+      }
+      pre {
+        font: 13px/1.85 var(--mono);
+        margin: 0;
+        padding: 16px;
+        overflow-x: auto;
+        max-width: 100%;
+        tab-size: 4;
+      }
+      pre code {
+        font: inherit;
+        padding: 0;
+        background: none;
+        color: var(--fg);
+        overflow-wrap: normal;
+      }
+      .copy-button {
+        position: absolute;
+        right: 8px;
+        top: 4px;
+        background: var(--code);
+        font-size: 12px;
+      }
+      .cmd,
+      .out {
+        color: var(--fg);
+      }
+      .comment {
+        color: var(--comment);
+      }
+      .verb {
+        color: var(--blue);
+      }
+      .flag,
+      .ref {
+        color: var(--periwinkle);
+      }
+      .str {
+        color: var(--literal);
+      }
+      .table-wrap {
+        overflow-x: auto;
+        max-width: 100%;
+        margin: 20px 0;
+        border-block: 1px solid var(--line);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 14px;
+        line-height: 1.8;
+      }
+      th,
+      td {
+        padding: 12px;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        background: var(--surface);
+        color: var(--bright);
+        font-weight: 650;
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+      .note,
+      .lab {
+        border: 1px solid var(--line);
+        border-left: 1px solid var(--line);
+        padding: 18px 20px;
+        margin: 24px 0;
+        background: var(--surface);
+        color: var(--fg);
+        border-radius: 0 var(--radius) var(--radius) 0;
+      }
+      .note.warn {
+        background: var(--warning-bg);
+        border-color: var(--warning-edge);
+        border-left-color: var(--amber);
+      }
+      .tag {
+        display: block;
+        color: var(--accent);
+        font-weight: 650;
+        font-size: 14px;
+        margin-bottom: 6px;
+      }
+      .note > :last-child,
+      .lab > :last-child {
+        margin-bottom: 0;
+      }
+      .lab {
+        padding: 20px;
+      }
+      .lab h4:first-child {
+        margin-top: 0;
+      }
+      details {
+        background: var(--surface);
+        color: var(--fg);
+        margin: 18px 0;
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+      summary {
+        cursor: pointer;
+        padding: 12px 16px;
+        color: var(--link);
+        font-size: 14px;
+        font-weight: 600;
+        line-height: 1.7;
+      }
+      details[open] > summary {
+        border-bottom: 1px solid var(--line);
+      }
+      .details-body {
+        padding: 2px 18px 14px;
+      }
+      figure {
+        margin: 24px 0;
+      }
+      figcaption {
+        font-size: 13px;
+        color: var(--soft);
+        line-height: 1.8;
+        margin-top: 10px;
+      }
+      .flow {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+        padding: 20px;
+        background: var(--surface);
+        color: var(--fg);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+      }
+      .place {
+        text-align: center;
+        border: 1px solid var(--line);
+        padding: 12px 8px;
+        background: var(--bg);
+        color: var(--fg);
+        border-top: 2px solid var(--t);
+      }
+      .place b {
+        color: var(--t);
+        font-size: 17px;
+      }
+      .place small {
+        display: block;
+        color: var(--soft);
+        font-size: 13px;
+      }
+      .arrows {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        color: var(--soft);
+        font: 12px/1.8 var(--mono);
+      }
+      .arrows span {
+        white-space: nowrap;
+      }
+      .arrows i {
+        font: inherit;
+        color: var(--blue);
+      }
+      .horiz {
+        display: none;
+      }
+      .vert {
+        display: inline;
+      }
+      .diagram {
+        display: none;
+      }
+      .mobile-objects {
+        display: grid;
+        gap: 10px;
+        padding: 18px;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--fg);
+        font-size: 14px;
+      }
+      .mobile-objects b {
+        color: var(--blue);
+      }
+      .diagram svg {
+        width: 100%;
+        display: block;
+        height: auto;
+      }
+      .dia-node {
+        font: 600 16px var(--body);
+      }
+      .dia-lbl {
+        font: 13px var(--mono);
+        fill: var(--soft);
+      }
+      .route li {
+        margin: 18px 0;
+      }
+      .sources {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px 20px;
+        font-size: 14px;
+      }
+      .sources a {
+        white-space: nowrap;
+      }
+      .source-note {
+        font-size: 13px;
+        color: var(--quiet);
+        border-top: 1px dashed var(--line);
+        padding-top: 12px;
+      }
+      .graph-pair {
+        display: grid;
+        gap: 16px;
+        margin: 20px 0;
+      }
+      .graph-pair figure {
+        margin: 0;
+        min-width: 0;
+        background: var(--surface);
+        color: var(--fg);
+        padding: 16px;
+      }
+      .graph-pair figcaption {
+        margin: 0 0 8px;
+        color: var(--bright);
+      }
+      .graph-pair pre {
+        padding: 6px 0;
+        font-size: 13px;
+      }
+      .question {
+        border-top: 1px solid var(--line);
+        padding: 18px 0;
+      }
+      .question h4 {
+        margin: 0 0 12px;
+      }
+      .question details {
+        margin: 12px 0;
+      }
+      .answer-note {
+        font-size: 13px;
+        color: var(--soft);
+      }
+      .print-answer {
+        display: none;
+        white-space: pre-wrap;
+      }
+      .search-area {
+        padding: 20px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .search-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .search-result-count {
+        font-size: 13px;
+        color: var(--quiet);
+        margin: 8px 0;
+        min-height: 1.8em;
+      }
+      .search-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        max-height: 420px;
+        overflow: auto;
+      }
+      .search-list li {
+        border-top: 1px solid var(--line);
+        margin: 0;
+      }
+      .search-list a {
+        display: block;
+        padding: 14px 4px;
+        text-decoration: none;
+      }
+      .search-list strong {
+        color: var(--link);
+        font-size: 15px;
+      }
+      .search-list small {
+        display: block;
+        color: var(--soft);
+        font-size: 13px;
+        line-height: 1.7;
+        margin-top: 4px;
+      }
+      .search-list a:hover {
+        background: var(--surface);
+      }
+      .status-message {
+        color: var(--soft);
+        font-size: 13px;
+        min-height: 1.8em;
+        margin: 8px 0;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      footer {
+        padding: 32px 0;
+        color: var(--quiet);
+        font-size: 13px;
+      }
+      footer .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px 24px;
+      }
+      footer a {
+        white-space: nowrap;
+      }
+      #path {
+        border-bottom: 0;
+      }
+      @media (min-width: 640px) {
+        .wrap {
+          width: min(100% - 64px, 840px);
+        }
+        .toc ol {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .flow {
+          grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(
+              0,
+              1fr
+            );
+          gap: 12px;
+        }
+        .arrows {
+          display: grid;
+          gap: 8px;
+        }
+        .horiz {
+          display: inline;
+        }
+        .vert {
+          display: none;
+        }
+        .diagram {
+          display: block;
+          background: var(--surface);
+          border: 1px solid var(--line);
+          padding: 16px;
+        }
+        .mobile-objects {
+          display: none;
+        }
+        .graph-pair {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (min-width: 1100px) {
+        .page-shell {
+          display: grid;
+          grid-template-columns: 240px minmax(0, 1fr);
+          gap: 30px;
+          padding: 0 28px;
+        }
+        .sidebar {
+          position: sticky;
+          top: 78px;
+          align-self: start;
+          max-height: calc(100vh - 100px);
+          overflow-y: auto;
+          padding: 36px 0;
+          border: 0;
+        }
+        .toc ol {
+          display: block;
+        }
+        .toc a {
+          padding: 10px 12px;
+        }
+        .sidebar-title {
+          margin: 0 12px 14px;
+        }
+        .sidebar-links {
+          display: grid;
+        }
+        .mobile-toc {
+          display: none;
+        }
+        .sidebar #nav-details > .toc {
+          display: block !important;
+        }
+        .reading-column {
+          min-width: 0;
+        }
+        .wrap {
+          width: min(100% - 48px, 840px);
+        }
+        .hero {
+          padding-top: 54px;
+        }
+        .hero .lede {
+          font-size: 17px;
+        }
+        .hero-meta {
+          padding-bottom: 32px;
+        }
+      }
+      @media (max-width: 1099px) {
+        .sidebar-title,
+        .sidebar-links,
+        .reading-status {
+          display: none;
+        }
+        .sidebar {
+          padding: 12px 20px;
+        }
+      }
+      @media (max-width: 639px) {
+        .topbar-inner {
+          padding: 10px 16px;
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        .brand {
+          font-size: 14px;
+        }
+        .tools {
+          gap: 6px;
+        }
+        .tools button {
+          padding: 6px 10px;
+          font-size: 12px;
+          min-height: 44px;
+        }
+        .sidebar {
+          padding: 12px 10px;
+        }
+        .sidebar-title,
+        .sidebar-links,
+        .reading-status {
+          display: none;
+        }
+        h3 {
+          font-size: 20px;
+        }
+        .layer {
+          padding-top: 32px;
+        }
+        .chapter-head {
+          display: block;
+        }
+        .chapter-id {
+          display: none;
+        }
+        .note,
+        .lab {
+          padding: 16px 12px;
+        }
+        .details-body {
+          padding: 0 12px 12px;
+        }
+        .hero {
+          padding-top: 32px;
+        }
+        .hero-meta {
+          gap: 6px 16px;
+        }
+        .table-wrap:has(.wide) {
+          border: 0;
+          overflow: visible;
+        }
+        .wide,
+        .wide tbody,
+        .wide tr,
+        .wide td {
+          display: block;
+          min-width: 0;
+        }
+        .wide thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip-path: inset(50%);
+        }
+        .wide tbody tr {
+          margin: 12px 0;
+          border: 1px solid var(--line);
+          border-radius: var(--radius);
+          background: var(--surface);
+        }
+        .wide td,
+        .wide tbody tr:last-child td {
+          display: grid;
+          grid-template-columns: 5em minmax(0, 1fr);
+          gap: 10px;
+          padding: 10px 12px;
+          border: 0;
+          font-size: 14px;
+        }
+        .wide td::before {
+          content: attr(data-label);
+          font-size: 12px;
+          color: var(--quiet);
+          padding-top: 2px;
+        }
+        .wide td > .cell {
+          min-width: 0;
+        }
+        .wide td:first-child {
+          background: var(--raised);
+          border-radius: var(--radius) var(--radius) 0 0;
+        }
+        th,
+        td {
+          padding: 10px 8px;
+        }
+        .compact {
+          font-size: 13px;
+        }
+        .toc a {
+          gap: 8px;
+          font-size: 13px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+      @media print {
+        :root,
+        :root[data-theme="light"] {
+          color-scheme: light;
+          --bg: white;
+          --surface: white;
+          --raised: #eee;
+          --fg: #222;
+          --bright: #111;
+          --soft: #444;
+          --quiet: #444;
+          --line: #bbb;
+          --code: #f5f5f5;
+          --accent: #764015;
+          --accent-bg: #f7edde;
+          --blue: #24536c;
+          --periwinkle: #554073;
+          --violet: #634073;
+          --orchid: #634073;
+          --literal: #764015;
+          --inverse: white;
+          --warning-bg: #fff9ef;
+          --warning-edge: #b79468;
+          --inline-bg: #eee;
+          --commit-bg: #f7edf8;
+          --tree-bg: #edf4f8;
+          --blob-bg: #f1edf8;
+        }
+        body {
+          font-size: 11pt;
+          line-height: 1.7;
+        }
+        .topbar,
+        .sidebar,
+        .reader-entry,
+        .search-area,
+        .copy-button,
+        .chapter-end,
+        .skip,
+        .tools,
+        .answer-note,
+        .status-message,
+        .export-answers {
+          display: none !important;
+        }
+        .page-shell {
+          display: block;
+          padding: 0;
+        }
+        .wrap {
+          width: 100%;
+          max-width: none;
+        }
+        .hero {
+          padding: 12px 0;
+        }
+        h1 {
+          font-size: 28pt;
+        }
+        h2 {
+          font-size: 22pt;
+        }
+        h3 {
+          font-size: 16pt;
+        }
+        .layer {
+          padding: 24px 0;
+        }
+        h2,
+        h3,
+        h4,
+        summary {
+          break-after: avoid;
+        }
+        figure,
+        tr,
+        .question {
+          break-inside: avoid;
+        }
+        pre {
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          font-size: 9pt;
+        }
+        .terminal.has-copy .code-title {
+          padding-right: 16px;
+          min-height: 0;
+        }
+        .diagram {
+          display: block;
+        }
+        .mobile-objects {
+          display: none;
+        }
+        .table-wrap {
+          overflow: visible;
+        }
+        .wide {
+          min-width: 0;
+        }
+        .print-answer {
+          display: block;
+          min-height: 70px;
+          border-bottom: 1px solid var(--line);
+        }
+        .question textarea {
+          display: none;
+        }
+        details {
+          break-inside: avoid;
+        }
+      }
+    </style>
+  </head>
+  <body id="top">
+    <a href="#l1" class="skip">跳到正文</a>
+    <div class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="#top"><span class="mark">git /</span>学习手册</a>
+        <div class="tools" id="reader-tools" hidden>
+          <button
+            type="button"
+            id="search-toggle"
+            aria-expanded="false"
+            aria-controls="search-area"
+          >
+            搜索</button
+          ><button type="button" id="theme-toggle" aria-pressed="false">
+            浅色</button
+          ><button type="button" id="print-button">打印</button>
+        </div>
+      </div>
+    </div>
+    <div class="page-shell">
+      <aside class="sidebar" aria-label="阅读导航">
+        <p class="sidebar-title">从原理到实战</p>
+        <details id="nav-details" open>
+          <summary class="mobile-toc">章节目录</summary>
+          <nav id="toc" class="toc" aria-label="手册目录">
+            <ol>
+              <li class="l1">
+                <a href="#l1"><b>L1</b>底层模型</a>
+              </li>
+              <li class="l2">
+                <a href="#l2"><b>L2</b>日常命令</a>
+              </li>
+              <li class="l3">
+                <a href="#l3"><b>L3</b>协作与远程</a>
+              </li>
+              <li class="l4">
+                <a href="#l4"><b>L4</b>进阶与救援</a>
+              </li>
+              <li class="base">
+                <a href="#base"><b>A1</b>易混命令对照</a>
+              </li>
+              <li class="path">
+                <a href="#path"><b>A2</b>学习路径与资料</a>
+              </li>
+            </ol>
+          </nav>
+        </details>
+        <div class="sidebar-links">
+          <a href="#lab">暂存区实验</a><a href="#remote-push">第一次推送</a
+          ><a href="#rescue-lab">找回提交</a
+          ><a href="#self-check">复习与自测</a>
+        </div>
+        <div class="reading-status" hidden id="reading-status">
+          <span id="reading-label">阅读进度</span
+          ><progress
+            id="reading-progress"
+            value="0"
+            max="100"
+            aria-label="页面阅读进度"
+          ></progress>
+        </div>
+      </aside>
+      <div class="reading-column">
+        <div class="wrap">
+          <section
+            class="search-area"
+            id="search-area"
+            hidden
+            aria-label="搜索手册"
+          >
+            <label for="handbook-search">搜索概念、命令或场景</label>
+            <div class="search-row">
+              <input
+                type="search"
+                id="handbook-search"
+                placeholder="例如：取消暂存、rebase、推送"
+                autocomplete="off"
+                maxlength="120"
+                aria-describedby="search-count"
+              /><button type="button" id="search-close">关闭</button>
+            </div>
+            <p id="search-count" class="search-result-count" role="status">
+              输入关键词，按章节定位正文。
+            </p>
+            <ul id="search-results" class="search-list"></ul>
+          </section>
+        </div>
+        <header>
+          <div class="wrap">
+            <div class="hero">
+              <div class="hero-copy">
+                <p class="kicker">先理解状态，再选择命令</p>
+                <h1>Git 学习手册</h1>
+                <p class="subtitle">从改一行代码，到找回一次提交。</p>
+                <p class="lede">
+                  明明保存了文件，为什么提交里还是旧内容？从这个问题出发，看懂
+                  Git
+                  怎样记下一个版本、合并两个人的修改，以及怎样找回走丢的提交。
+                </p>
+                <div class="reader-entry">
+                  <a href="#lab">从实验开始</a><a href="#undo">查询撤销操作</a
+                  ><a href="#base">打开命令速查</a>
+                </div>
+              </div>
+              <figure class="hero-graph">
+                <div class="panel-head">
+                  <span>图例 · 当前分支</span
+                  ><span aria-hidden="true">HEAD</span>
+                </div>
+                <svg
+                  viewBox="0 0 232 98"
+                  role="img"
+                  aria-label="HEAD 指向 main，main 指向 C。C 的父提交是 B，B 的父提交是 A。"
+                >
+                  <g
+                    font-family="var(--mono)"
+                    font-size="13"
+                    fill="var(--soft)"
+                  >
+                    <text x="99" y="24">HEAD</text>
+                    <text x="142" y="24">→</text>
+                    <text x="162" y="24" fill="var(--violet)">main</text>
+                  </g>
+                  <g stroke="var(--edge-ink)" stroke-width="1.6" fill="none">
+                    <path
+                      d="M178 31v13m-4-5 4 5 4-5M161 60h-43m6-4-6 4 6 4M89 60H46m6-4-6 4 6 4"
+                    />
+                  </g>
+                  <g
+                    stroke="var(--blue)"
+                    stroke-width="1.6"
+                    fill="var(--panel)"
+                  >
+                    <circle cx="30" cy="60" r="13" />
+                    <circle cx="103" cy="60" r="13" />
+                    <circle
+                      cx="178"
+                      cy="60"
+                      r="13"
+                      stroke="var(--violet)"
+                      fill="var(--violet)"
+                    />
+                  </g>
+                  <g
+                    font-family="var(--mono)"
+                    font-size="14"
+                    text-anchor="middle"
+                    fill="var(--fg)"
+                  >
+                    <text x="30" y="65">A</text>
+                    <text x="103" y="65">B</text>
+                    <text x="178" y="65" fill="var(--inverse)">C</text>
+                  </g>
+                </svg>
+                <figcaption>分支名是书签，提交记得自己的上一版。</figcaption>
+              </figure>
+            </div>
+            <div class="hero-meta">
+              <span>Git 2.28+</span><span>四章 · 两份附录</span
+              ><span>正文与练习均可离线阅读</span>
+            </div>
+          </div>
+        </header>
+        <main class="wrap" id="main-content">
+          <section class="layer" id="l1" aria-labelledby="l1-title">
+            <div class="chapter-head">
+              <span class="chapter-id">L1</span>
+              <h2 id="l1-title">底层模型</h2>
+              <span class="serial" aria-hidden="true">/ MODEL</span>
+            </div>
+            <p class="layer-sub">
+              从同一个文件的三个版本入手，再顺着一个提交，找到 Git
+              真正保存的内容。
+            </p>
+            <h3 id="topic-1">同一个文件，可以同时有三种内容</h3>
+            <p>
+              把工作区想成桌上的草稿，把暂存区想成准备交出的定稿，把
+              <code>HEAD</code> 指向的提交想成上一次交出的版本。<strong
+                >保存文件只改草稿；<code>git add</code>
+                选中的是此刻的内容，不是让 Git 以后一直盯着这个文件。</strong
+              >
+            </p>
+            <figure>
+              <div
+                class="flow"
+                role="img"
+                aria-label="add 将工作区内容写入暂存区；普通 commit 用暂存区生成提交。restore 默认从暂存区覆盖工作区；restore --staged 默认从 HEAD 恢复暂存区。"
+              >
+                <div class="place" style="--t: var(--blue)">
+                  <b>工作区</b><small>编辑器里这一版</small>
+                </div>
+                <div class="arrows">
+                  <span>add <i class="horiz">→</i><i class="vert">↓</i></span
+                  ><span
+                    ><i class="horiz">←</i><i class="vert">↑</i> restore</span
+                  >
+                </div>
+                <div class="place" style="--t: var(--periwinkle)">
+                  <b>暂存区</b><small>准备提交的那一版</small>
+                </div>
+                <div class="arrows">
+                  <span>commit <i class="horiz">→</i><i class="vert">↓</i></span
+                  ><span
+                    ><i class="horiz">←</i><i class="vert">↑</i> restore
+                    --staged</span
+                  >
+                </div>
+                <div class="place" style="--t: var(--violet)">
+                  <b>当前提交</b><small>HEAD 指向的快照</small>
+                </div>
+              </div>
+              <figcaption>
+                图 01 ·
+                箭头表示“用哪一版更新哪里”，不是把原件搬走。图中省略了命令前的
+                git 和文件名。
+              </figcaption>
+            </figure>
+            <p>
+              教材常把这称为“三棵树”。严格说，右边是<strong>某次提交对应的文件树</strong>，不是整个版本库。版本库还保存旧快照、分支名等信息。中间的暂存区也不是另一个文件夹：它是一份索引，记录路径、文件模式以及对应内容的编号。
+            </p>
+            <h3 id="lab">动手：再改一次，Git 会提交哪一版？</h3>
+            <div class="lab">
+              <h4>① 准备一个只用于练习的仓库</h4>
+              <p>
+                在 macOS、Linux 终端或 Git Bash 中，用同一个窗口按顺序操作（Git
+                2.28
+                或更新版本）。第一行会进入新建的临时目录并初始化仓库；看到成功提示再继续。姓名、邮箱只写入练习仓库，不改全局设置。
+              </p>
+              <div class="terminal" data-example="lab-start">
+                <div class="code-title">建仓 · 先记住 v1</div>
+                <pre
+                  tabindex="0"
+                  aria-label="建仓 · 先记住 v1"
+                ><code><span class="cmd">lab=$(<span class="verb">mktemp</span> <span class="flag">-d</span>) &amp;&amp; <span class="verb">cd</span> <span class="str">&quot;$lab&quot;</span> &amp;&amp; <span class="verb">git init</span> <span class="flag">-b</span> main</span>
+<span class="cmd"><span class="verb">git config</span> <span class="flag">--local</span> user.name <span class="str">&quot;Git Learner&quot;</span></span>
+<span class="cmd"><span class="verb">git config</span> <span class="flag">--local</span> user.email <span class="str">&quot;learner@example.invalid&quot;</span></span>
+<span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v1\n&#x27;</span> &gt; note.txt</span>
+<span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;unchanged\n&#x27;</span> &gt; keep.txt</span>
+<span class="cmd"><span class="verb">git add</span> -- note.txt keep.txt</span>
+<span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;记录第一版&quot;</span></span></code></pre>
+              </div>
+              <h4>② 暂存 v2，再把桌上的草稿改成 v3</h4>
+              <div class="terminal" data-example="lab-edit">
+                <div class="code-title">先操作，再预测</div>
+                <pre
+                  tabindex="0"
+                  aria-label="先操作，再预测"
+                ><code><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v2\n&#x27;</span> &gt; note.txt</span>
+<span class="cmd"><span class="verb">git add</span> -- note.txt</span>
+<span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v3\n&#x27;</span> &gt; note.txt</span>
+<span class="cmd"><span class="verb">git status</span> <span class="flag">--short</span></span>
+<span class="cmd"><span class="verb">git diff</span> <span class="flag">--staged</span> -- note.txt</span>
+<span class="cmd"><span class="verb">git diff</span> -- note.txt</span></code></pre>
+              </div>
+              <p>
+                此时先别再
+                <code>add</code
+                >。把这三份内容念一遍：上次交的是哪一版？准备交的是哪一版？编辑器里又是哪一版？
+              </p>
+              <details>
+                <summary>对答案：为什么会出现两个 M？</summary>
+                <div class="details-body">
+                  <p>
+                    <code>MM note.txt</code> 不是保存了两次。左边的 M
+                    表示<strong>暂存区不同于 HEAD</strong>（v1 → v2），右边的 M
+                    表示<strong>工作区又不同于暂存区</strong>（v2 →
+                    v3）。所以两条 diff 都有输出，看的却不是同一段修改。
+                  </p>
+                </div>
+              </details>
+              <h4>③ 提交，然后分别读两份内容</h4>
+              <div class="terminal" data-example="lab-commit">
+                <div class="code-title">验证 · 只提交已暂存的内容</div>
+                <pre
+                  tabindex="0"
+                  aria-label="验证 · 只提交已暂存的内容"
+                ><code><span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;记录第二版&quot;</span></span>
+<span class="cmd"><span class="verb">git show</span> <span class="ref">HEAD</span>:note.txt</span>
+<span class="cmd"><span class="verb">cat</span> note.txt</span>
+<span class="cmd"><span class="verb">git status</span> <span class="flag">--short</span></span></code></pre>
+              </div>
+              <p>
+                你会依次读到 <strong>v2、v3</strong>。最后的状态是
+                <code class="status-code"> M note.txt</code>（M
+                前有空格）：暂存区已和新提交一致，v3
+                仍只在工作区。把这个临时目录留着，<a href="#rescue-lab"
+                  >救援练习</a
+                >会用到它。
+              </p>
+            </div>
+            <h3 id="topic-2">一份完整快照，为什么不用把项目复制一遍？</h3>
+            <p>
+              把提交理解成“可以还原整套已跟踪文件的目录”，而不是一份压缩包。Git
+              给<strong>内容</strong>算编号（对象
+              ID，常叫哈希），目录只要记住名字和编号就能找到内容。两次提交都包含
+              <code>keep.txt</code
+              >，但只要存储的字节没变，两份目录就可以指向同一个内容对象。
+            </p>
+            <figure>
+              <div class="diagram">
+                <svg
+                  role="img"
+                  aria-labelledby="object-title object-desc"
+                  viewBox="0 0 820 340"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <title id="object-title">
+                    两次提交，共用一份 keep.txt 内容
+                  </title>
+                  <desc id="object-desc">
+                    第二次提交指向第一次提交。两棵目录树各有自己的 note.txt
+                    版本，但都指向同一个 keep.txt 内容对象。
+                  </desc>
+                  <defs>
+                    <marker
+                      id="ah2"
+                      viewBox="0 0 10 10"
+                      refX="9"
+                      refY="5"
+                      markerWidth="7"
+                      markerHeight="7"
+                      orient="auto-start-reverse"
+                    >
+                      <path d="M0,0 L10,5 L0,10 z" fill="var(--edge-ink)" />
+                    </marker>
+                  </defs>
+                  <!-- commits -->
+                  <rect
+                    x="520"
+                    y="24"
+                    width="200"
+                    height="56"
+                    rx="10"
+                    fill="var(--commit-bg)"
+                    stroke="var(--violet)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    x="620"
+                    y="48"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--violet)"
+                    font-weight="600"
+                  >
+                    第二次提交
+                  </text>
+                  <text x="620" y="67" text-anchor="middle" class="dia-lbl">
+                    commit
+                  </text>
+                  <rect
+                    x="100"
+                    y="24"
+                    width="200"
+                    height="56"
+                    rx="10"
+                    fill="var(--commit-bg)"
+                    stroke="var(--violet)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    x="200"
+                    y="48"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--violet)"
+                    font-weight="600"
+                  >
+                    第一次提交
+                  </text>
+                  <text x="200" y="67" text-anchor="middle" class="dia-lbl">
+                    commit
+                  </text>
+                  <!-- parent pointer -->
+                  <path
+                    d="M520,52 L300,52"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.5"
+                    marker-end="url(#ah2)"
+                  />
+                  <text x="410" y="42" text-anchor="middle" class="dia-lbl">
+                    父指针
+                  </text>
+                  <!-- trees -->
+                  <rect
+                    x="120"
+                    y="150"
+                    width="160"
+                    height="50"
+                    rx="10"
+                    fill="var(--tree-bg)"
+                    stroke="var(--blue)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    x="200"
+                    y="180"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--blue)"
+                    font-weight="600"
+                  >
+                    tree ①
+                  </text>
+                  <rect
+                    x="540"
+                    y="150"
+                    width="160"
+                    height="50"
+                    rx="10"
+                    fill="var(--tree-bg)"
+                    stroke="var(--blue)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    x="620"
+                    y="180"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--blue)"
+                    font-weight="600"
+                  >
+                    tree ②
+                  </text>
+                  <path
+                    d="M200,80 L200,150"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.3"
+                    marker-end="url(#ah2)"
+                  />
+                  <path
+                    d="M620,80 L620,150"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.3"
+                    marker-end="url(#ah2)"
+                  />
+                  <text x="230" y="120" class="dia-lbl">快照</text>
+                  <text x="650" y="120" class="dia-lbl">快照</text>
+                  <!-- blobs -->
+                  <rect
+                    x="60"
+                    y="264"
+                    width="130"
+                    height="50"
+                    rx="10"
+                    fill="var(--blob-bg)"
+                    stroke="var(--periwinkle)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    x="125"
+                    y="288"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--periwinkle)"
+                  >
+                    note.txt v1
+                  </text>
+                  <text x="125" y="305" text-anchor="middle" class="dia-lbl">
+                    blob
+                  </text>
+                  <rect
+                    x="335"
+                    y="264"
+                    width="150"
+                    height="50"
+                    rx="10"
+                    fill="var(--blob-bg)"
+                    stroke="var(--periwinkle)"
+                    stroke-width="2.4"
+                  />
+                  <text
+                    x="410"
+                    y="288"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--periwinkle)"
+                  >
+                    keep.txt · 共用
+                  </text>
+                  <text x="410" y="305" text-anchor="middle" class="dia-lbl">
+                    blob
+                  </text>
+                  <rect
+                    x="630"
+                    y="264"
+                    width="130"
+                    height="50"
+                    rx="10"
+                    fill="var(--blob-bg)"
+                    stroke="var(--periwinkle)"
+                    stroke-width="1.5"
+                  />
+                  <text
+                    x="695"
+                    y="288"
+                    text-anchor="middle"
+                    class="dia-node"
+                    fill="var(--periwinkle)"
+                  >
+                    note.txt v2
+                  </text>
+                  <text x="695" y="305" text-anchor="middle" class="dia-lbl">
+                    blob
+                  </text>
+                  <!-- tree -> blob -->
+                  <path
+                    d="M170,200 L135,264"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.3"
+                    marker-end="url(#ah2)"
+                  />
+                  <path
+                    d="M230,200 L390,264"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.3"
+                    stroke-dasharray="5 3"
+                    marker-end="url(#ah2)"
+                  />
+                  <path
+                    d="M650,200 L690,264"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.3"
+                    marker-end="url(#ah2)"
+                  />
+                  <path
+                    d="M590,200 L430,264"
+                    fill="none"
+                    stroke="var(--edge-ink)"
+                    stroke-width="1.3"
+                    stroke-dasharray="5 3"
+                    marker-end="url(#ah2)"
+                  />
+                </svg>
+              </div>
+              <div
+                class="mobile-objects"
+                role="img"
+                aria-label="第二次提交指向第一次提交；两次快照复用了 keep.txt 的内容。"
+              >
+                <div>父链接：第二次提交 → 第一次提交</div>
+                <div><b>首次提交</b> → tree ① → note.txt v1</div>
+                <div><b>第二次提交</b> → tree ② → note.txt v2</div>
+                <div>tree ①、② → <strong>同一份 keep.txt</strong></div>
+              </div>
+              <figcaption>
+                图 02 ·
+                父链接记录“从哪次提交而来”；目录条目记录“这次有哪些文件”。两棵树共用未改动的
+                keep.txt。
+              </figcaption>
+            </figure>
+            <div class="table-wrap">
+              <table class="compact" aria-label="四类对象">
+                <thead>
+                  <tr>
+                    <th scope="col">对象</th>
+                    <th scope="col">里面放了什么</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="对象">
+                      <span class="cell"><code>blob</code>：内容</span>
+                    </td>
+                    <td data-label="里面放了什么">
+                      <span class="cell"
+                        >文件的字节，不记文件名或路径。两个名字可以引用同一份内容。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="对象">
+                      <span class="cell"><code>tree</code>：目录</span>
+                    </td>
+                    <td data-label="里面放了什么">
+                      <span class="cell"
+                        >每个条目的名字、模式和对象 ID。普通文件指向
+                        blob，子目录指向另一棵 tree。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="对象">
+                      <span class="cell"><code>commit</code>：提交</span>
+                    </td>
+                    <td data-label="里面放了什么">
+                      <span class="cell"
+                        >根 tree 的 ID、父提交的
+                        ID、作者、提交者、时间和说明。首次提交没有父提交，普通提交通常一个，合并提交可以有多个。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="对象">
+                      <span class="cell"><code>tag</code>：附注标签对象</span>
+                    </td>
+                    <td data-label="里面放了什么">
+                      <span class="cell"
+                        >记录目标对象、打标签的人和说明，常用于标记发布版本。轻量标签只是一条命名引用，不会额外创建
+                        tag 对象。</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>实际写入顺序：</strong>普通文件执行
+              <code>add</code> 时，Git 把内容写成或复用 blob，并更新索引。普通
+              <code>commit</code> 根据索引写出需要的新 tree，再写
+              commit，最后把当前分支指向新提交。旧提交没有被修改。只改提交说明，也可能复用整棵
+              tree。
+            </p>
+            <details>
+              <summary>亲手拆开第二次提交：我能看见这些编号吗？</summary>
+              <div class="details-body">
+                <div class="terminal" data-example="lab-objects">
+                  <div class="code-title">
+                    接着上面的仓库运行 · 都是读取操作
+                  </div>
+                  <pre
+                    tabindex="0"
+                    aria-label="接着上面的仓库运行 · 都是读取操作"
+                  ><code><span class="cmd"><span class="verb">git cat-file</span> <span class="flag">-p</span> <span class="ref">HEAD</span></span>
+<span class="cmd"><span class="verb">git ls-tree</span> <span class="ref">HEAD</span></span>
+<span class="cmd"><span class="verb">git cat-file</span> <span class="flag">-p</span> <span class="ref">HEAD</span>:note.txt</span>
+<span class="cmd"><span class="verb">git ls-files</span> <span class="flag">--stage</span> -- note.txt</span>
+<span class="cmd"><span class="verb">git rev-parse</span> <span class="ref">HEAD~1</span>:keep.txt <span class="ref">HEAD</span>:keep.txt</span></code></pre>
+                </div>
+                <p>
+                  第一条的 <code>tree</code> 行指向目录，<code>parent</code>
+                  行指向上一提交。第二条把目录摊开；第三条顺着文件名读到
+                  v2。第四条列出暂存区中
+                  <code>note.txt</code>
+                  的编号。末行打印两个相同的编号，证明两次提交复用了
+                  <code>keep.txt</code>，不只是“看上去一样”。<code>HEAD~1</code>
+                  表示沿第一个父提交往回一步。
+                </p>
+              </div>
+            </details>
+            <details>
+              <summary>再往下一层：内容编号是怎么算出来的？</summary>
+              <div class="details-body">
+                <p>
+                  给普通文件算 blob 编号时，Git
+                  会把对象类型、一个空格、内容的字节数、一个零字节和内容本身连起来，再求哈希。文件名和修改时间不在里面，所以复制成另一个名字不影响
+                  blob 编号。提交则不同：父提交编号也在 commit
+                  对象里，这就是为什么重放同一改动，也可能得到不同的提交编号。
+                </p>
+                <div class="terminal" data-example="lab-hash">
+                  <div class="code-title">
+                    不写入对象库，也能预测 blob 的编号
+                  </div>
+                  <pre
+                    tabindex="0"
+                    aria-label="不写入对象库，也能预测 blob 的编号"
+                  ><code><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v2\n&#x27;</span> | <span class="verb">git hash-object</span> <span class="flag">--stdin</span></span>
+<span class="cmd"><span class="verb">git rev-parse</span> <span class="ref">HEAD</span>:note.txt</span></code></pre>
+                </div>
+                <p>
+                  在本练习里，两行输出应该完全相同。第一行只根据标准输入的三个字节（v、2、换行）算编号；第二行从当前提交里查编号。如果去掉换行，内容已经不同，结果就不会一样。
+                </p>
+              </div>
+            </details>
+            <p>
+              <strong>快照与差量并不矛盾。</strong>你向 Git
+              要的是某一刻的完整文件树；<code>git diff</code>
+              比较两个状态才生成行差异。为了省磁盘，Git
+              打包对象时却可以把相似内容保存为“基础对象＋差量”。一个是你看见的模型，一个是磁盘上的存法。
+            </p>
+            <p>
+              <strong>改名也不是给文件绑定了永久身份证。</strong>路径记在 tree
+              里，不在 blob 里。<code>git diff -M</code>
+              比较前后两棵树，按内容的相似程度推断改名；如果改名时还大幅重写，结果可能显示为删除旧文件、新增新文件。
+            </p>
+            <h3 id="topic-3">分支和 HEAD：能移动的，是书签</h3>
+            <p>
+              在练习仓库里，<code>git symbolic-ref --short HEAD</code> 会显示
+              <code>main</code>，<code>git rev-parse --short HEAD</code>
+              会显示提交的编号。前者回答“在哪个分支”，后者回答“这个位置具体是哪次提交”。通常是
+              <strong>HEAD → 分支名 → 提交 → 根目录</strong
+              >；顺着提交的父链接还能回到更早的提交。分叉再合并后，历史是图，不是一条链。
+            </p>
+            <p>
+              新建分支只需新建一个名字，不复制项目。切换分支时 Git 会相应更新
+              HEAD、索引和工作区；若会覆盖本地修改，通常会拒绝切换。直接查看某个提交时，HEAD
+              也可以不经分支而直接指向它，这叫“分离
+              HEAD”。如果在这里做出了想保留的提交，离开前用
+              <code>git switch -c keep-work</code> 给它一个分支名。
+            </p>
+            <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
+          </section>
+          <section class="layer" id="l2" aria-labelledby="l2-title">
+            <div class="chapter-head">
+              <span class="chapter-id">L2</span>
+              <h2 id="l2-title">日常命令</h2>
+              <span class="serial" aria-hidden="true">/ WORKFLOW</span>
+            </div>
+            <p class="layer-sub">
+              先分清想查看、暂存还是撤销，再决定命令。撤销时，多问一句：哪一份内容不能丢？
+            </p>
+            <h3 id="topic-4">看状态：先问“我在比较哪两版？”</h3>
+            <div class="table-wrap">
+              <table class="wide" aria-label="读状态与历史">
+                <thead>
+                  <tr>
+                    <th scope="col">想知道什么</th>
+                    <th scope="col">命令</th>
+                    <th scope="col">怎么读</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="想知道什么">
+                      <span class="cell">下一次会提交什么？</span>
+                    </td>
+                    <td data-label="命令">
+                      <span class="cell"><code>git diff --staged</code></span>
+                    </td>
+                    <td data-label="怎么读">
+                      <span class="cell"
+                        >HEAD → 暂存区。提交前看这里，而不是只看编辑器。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想知道什么">
+                      <span class="cell">改完还没暂存什么？</span>
+                    </td>
+                    <td data-label="命令">
+                      <span class="cell"><code>git diff</code></span>
+                    </td>
+                    <td data-label="怎么读">
+                      <span class="cell"
+                        >暂存区 → 工作区。默认不会展示未跟踪文件的内容；用
+                        <code>git status --short</code> 看
+                        <code>??</code>。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想知道什么">
+                      <span class="cell">现在和上次提交总共差什么？</span>
+                    </td>
+                    <td data-label="命令">
+                      <span class="cell"><code>git diff HEAD</code></span>
+                    </td>
+                    <td data-label="怎么读">
+                      <span class="cell"
+                        >HEAD →
+                        工作区。它显示净结果，两次相反的改动可能抵消；不能用它判断是否暂存。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想知道什么">
+                      <span class="cell">分支在哪里分开？</span>
+                    </td>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code
+                          >git log --oneline --graph --all --decorate</code
+                        ></span
+                      >
+                    </td>
+                    <td data-label="怎么读">
+                      <span class="cell"
+                        >线是提交之间的关系，旁边的名字是分支或标签。<code
+                          >git log -p</code
+                        >
+                        展开每步修改。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想知道什么">
+                      <span class="cell">上次提交到底改了什么？</span>
+                    </td>
+                    <td data-label="命令">
+                      <span class="cell"><code>git show</code></span>
+                    </td>
+                    <td data-label="怎么读">
+                      <span class="cell"
+                        >不带参数就看 HEAD 的提交信息和变更。<code
+                          >git show HEAD:note.txt</code
+                        >
+                        才是读取那次快照里文件的全文。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想知道什么">
+                      <span class="cell">这行代码为什么这样写？</span>
+                    </td>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git blame -- note.txt</code></span
+                      >
+                    </td>
+                    <td data-label="怎么读">
+                      <span class="cell"
+                        >从最后改动该行的提交入手，再看提交说明和上下文。最后修改的人不一定是最初的作者。</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <details>
+              <summary>查历史时，再带上这几个选项</summary>
+              <div class="details-body">
+                <p>
+                  下面以已有的
+                  <code>src/app.js</code>
+                  为例，路径、行号和提交要换成项目里的实际值。<code>-S</code>
+                  搜的是某段文本的出现次数何时改变，不只是“哪些提交碰过这个文件”。
+                </p>
+                <div class="terminal">
+                  <div class="code-title">把搜索范围缩小</div>
+                  <pre
+                    tabindex="0"
+                    aria-label="把搜索范围缩小"
+                  ><code><span class="cmd"><span class="verb">git blame</span> <span class="flag">-L</span> 10,20 -- src/app.js</span>  <span class="comment"># 只看这些行</span>
+<span class="cmd"><span class="verb">git blame</span> <span class="flag">-w</span> <span class="flag">-e</span> -- src/app.js</span>  <span class="comment"># 忽略空白差异，显示邮箱</span>
+<span class="cmd"><span class="verb">git log</span> <span class="flag">-S</span><span class="str">&#x27;oldName&#x27;</span> -- src/app.js</span>  <span class="comment"># 这个词何时引入或移除？</span></code></pre>
+                </div>
+                <p>
+                  若已知一次纯格式化提交，可用
+                  <code>git blame --ignore-rev 提交号 -- src/app.js</code>
+                  跳过它再追线索。经常看提交图，可以在仓库内运行
+                  <code
+                    >git config alias.lg &quot;log --oneline --graph --all
+                    --decorate&quot;</code
+                  >，以后敲 <code>git lg</code> 即可。忘记选项时，<code
+                    >git help 命令名</code
+                  >
+                  打开完整帮助。
+                </p>
+              </div>
+            </details>
+            <h3 id="ranges">两个点、三个点：先看前面是 log 还是 diff</h3>
+            <p>
+              <code>log</code> 选择一组提交，<code>diff</code>
+              比较两份内容；同样的点号，在两个命令中回答的是不同问题。假设
+              <code>main</code> 和
+              <code>feature</code> 已经分叉，且只有一个最佳共同祖先：
+            </p>
+            <div class="table-wrap">
+              <table class="wide">
+                <thead>
+                  <tr>
+                    <th scope="col">命令</th>
+                    <th scope="col">比较对象</th>
+                    <th scope="col">适用场景</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git log main..feature</code></span
+                      >
+                    </td>
+                    <td data-label="比较对象">
+                      <span class="cell"
+                        >feature 能到达、main 到不了的提交</span
+                      >
+                    </td>
+                    <td data-label="适用场景">
+                      <span class="cell">看功能分支独有的提交</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git log --left-right main...feature</code></span
+                      >
+                    </td>
+                    <td data-label="比较对象">
+                      <span class="cell"
+                        >两侧独有提交的并集；不包括双方共有部分</span
+                      >
+                    </td>
+                    <td data-label="适用场景">
+                      <span class="cell"
+                        ><code>&lt;</code> 属于 main，<code>&gt;</code> 属于
+                        feature</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git diff main feature</code></span
+                      >
+                    </td>
+                    <td data-label="比较对象">
+                      <span class="cell">main 与 feature 两端的文件快照</span>
+                    </td>
+                    <td data-label="适用场景">
+                      <span class="cell"
+                        >看现在两端内容的净差异；<code>main..feature</code> 在
+                        diff 中等价</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git diff main...feature</code></span
+                      >
+                    </td>
+                    <td data-label="比较对象">
+                      <span class="cell">共同祖先与 feature 的快照</span>
+                    </td>
+                    <td data-label="适用场景">
+                      <span class="cell"
+                        >看 feature
+                        从分叉点带来的净改动；交换左右会改变比较对象</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="source-note">
+              查原文：<a
+                href="https://www.kernel.org/pub/software/scm/git/docs/git-diff.html"
+                >diff 的端点语义</a
+              >
+              ·
+              <a href="https://git-scm.com/docs/gitrevisions">提交集合与范围</a
+              >。PR 平台如何展示 diff，还要看它的比较策略。
+            </p>
+            <h3 id="topic-5">提交：只交这次想说明的修改</h3>
+            <p>
+              如果同一个文件里既修了错误又改了排版，<code>git add -p</code>
+              会把修改拆成若干块，逐块问是否暂存。选完用
+              <code>git diff --staged</code> 检查，再用
+              <code>git commit -m &quot;修复空标题显示&quot;</code
+              >。提交说明写“为什么改”，以后排查比写“更新”更有用。
+            </p>
+            <p>
+              刚提交就发现漏了文件？<strong>若提交还没共享</strong>，先
+              <code>git add</code> 漏掉的文件，再
+              <code>git commit --amend --no-edit</code> 沿用原说明；只改说明则用
+              <code>git commit --amend</code
+              >。这不是原地修改旧提交：分支会改指向替代提交，内容或元数据改变时编号也变。已经共享的历史，追加一次修正更稳妥。
+            </p>
+            <h3 id="topic-6">分支：建书签、换书签、合并书签指向的历史</h3>
+            <div class="terminal">
+              <div class="code-title">日常分支流程 · 在自己的功能分支工作</div>
+              <pre
+                tabindex="0"
+                aria-label="日常分支流程 · 在自己的功能分支工作"
+              ><code><span class="cmd"><span class="verb">git branch</span></span>  <span class="comment"># 列出本地分支，星号是当前位置</span>
+<span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> feature/login</span>  <span class="comment"># 从当前位置新建并切换</span>
+<span class="comment"># 在这个分支上编辑、暂存并提交后，再回主分支</span>
+<span class="cmd"><span class="verb">git switch</span> main</span>
+<span class="cmd"><span class="verb">git merge</span> feature/login</span>  <span class="comment"># 把功能分支整合进当前分支 main</span>
+<span class="cmd"><span class="verb">git branch</span> <span class="flag">-d</span> feature/login</span>  <span class="comment"># 已整合后再删除分支名</span></code></pre>
+            </div>
+            <p>
+              旧教程的
+              <code>checkout</code>
+              既能切分支又能覆盖文件。读命令时先分清目的：换分支用
+              <code>switch</code>；只恢复某个路径用
+              <code>restore</code
+              >。删除一个已合并的分支名，不会删除已被主分支包含的提交。
+            </p>
+            <h3 id="undo">撤销之前：先选你真正想保留的那一版</h3>
+            <p>
+              回到实验第②步，假设当前提交是 v1、暂存区是 v2、工作区是
+              v3。下面<strong>每行都从这个相同起点独立推演</strong>，不是让你依次执行。命令里的两个短横线
+              <code>--</code> 表示：从这里往后都是文件路径，不是选项或分支名。
+            </p>
+            <div class="table-wrap">
+              <table class="wide" aria-label="恢复命令的独立预测">
+                <thead>
+                  <tr>
+                    <th scope="col">命令</th>
+                    <th scope="col">当前提交</th>
+                    <th scope="col">暂存区</th>
+                    <th scope="col">工作区</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git restore --staged -- note.txt</code></span
+                      >
+                    </td>
+                    <td data-label="当前提交">
+                      <span class="cell">v1，不动</span>
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">v1，取自 HEAD</span>
+                    </td>
+                    <td data-label="工作区">
+                      <span class="cell">v3，保留</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git restore -- note.txt</code></span
+                      >
+                    </td>
+                    <td data-label="当前提交">
+                      <span class="cell">v1，不动</span>
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">v2，不动</span>
+                    </td>
+                    <td data-label="工作区">
+                      <span class="cell">v2，覆盖 v3</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code
+                          >git restore --source=HEAD -- note.txt</code
+                        ></span
+                      >
+                    </td>
+                    <td data-label="当前提交">
+                      <span class="cell">v1，不动</span>
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">v2，不动</span>
+                    </td>
+                    <td data-label="工作区">
+                      <span class="cell">v1，覆盖 v3</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="note warn">
+              <span class="tag">何时会丢内容</span
+              >取消暂存不改工作区，但会替换索引中原先选好的版本。普通
+              <code>restore</code> 则直接覆盖工作区。像 v3
+              这样<strong>从没暂存、也没提交</strong>的内容，被覆盖后不能指望用
+              Git 找回。不确定时先把文件另存一份。
+            </div>
+            <h4>整次提交想反悔：reset 与 revert</h4>
+            <p>
+              下面假设当前在分支上、至少有两次提交，目标是父提交
+              <code>HEAD~1</code
+              >。表中说的“保留”是保持命令执行前的内容，而不是从旧版本重新取一份。
+            </p>
+            <div class="table-wrap">
+              <table class="wide" aria-label="三种整分支 reset">
+                <thead>
+                  <tr>
+                    <th scope="col">命令</th>
+                    <th scope="col">分支指针</th>
+                    <th scope="col">暂存区</th>
+                    <th scope="col">工作区</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git reset --soft HEAD~1</code></span
+                      >
+                    </td>
+                    <td data-label="分支指针">
+                      <span class="cell">移到父提交</span>
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">原样保留</span>
+                    </td>
+                    <td data-label="工作区">
+                      <span class="cell">原样保留</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git reset --mixed HEAD~1</code></span
+                      >
+                    </td>
+                    <td data-label="分支指针">
+                      <span class="cell">移到父提交</span>
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">匹配父提交</span>
+                    </td>
+                    <td data-label="工作区">
+                      <span class="cell">原样保留</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="命令">
+                      <span class="cell"
+                        ><code>git reset --hard HEAD~1</code></span
+                      >
+                    </td>
+                    <td data-label="分支指针">
+                      <span class="cell">移到父提交</span>
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">匹配父提交</span>
+                    </td>
+                    <td data-label="工作区">
+                      <span class="cell"
+                        >已跟踪路径匹配目标；未提交改动可能丢失</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              <strong>带路径是另一种操作：</strong
+              ><code>git reset HEAD -- note.txt</code>
+              只把该路径的暂存内容恢复为 HEAD，不移动分支，通常等同于
+              <code>git restore --staged -- note.txt</code
+              >。不带路径时，上表中的 <code>--mixed</code> 是默认模式。
+            </p>
+            <div class="note warn">
+              <span class="tag">共享之后</span
+              >如果同事已经基于错误提交工作，优先
+              <code>git revert 提交号</code
+              >：它尝试用<strong>一次新提交</strong>抵消那次改动，旧历史仍在，后续修改重叠时也可能冲突。不要为了修一个共享提交直接回退主分支。<code
+                >reset --hard</code
+              >
+              还可能删除妨碍写入目标路径的未跟踪文件，不是清理工作目录的通用命令。
+            </div>
+            <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
+          </section>
+          <section class="layer" id="l3" aria-labelledby="l3-title">
+            <div class="chapter-head">
+              <span class="chapter-id">L3</span>
+              <h2 id="l3-title">协作与远程</h2>
+              <span class="serial" aria-hidden="true">/ REMOTES</span>
+            </div>
+            <p class="layer-sub">
+              先区分本地和远端的三个名字，再看两条开发路线怎样重新会合。
+            </p>
+            <h3 id="topic-7">三个名字，分清谁的 main</h3>
+            <p>
+              服务器有它自己的 <code>main</code>；你的电脑有自己的
+              <code>main</code>，还有一个通常叫
+              <code>origin/main</code> 的名字。<strong
+                ><code>origin/main</code> 是本地记录，不是实时窗口。</strong
+              >断网也能看它，因为它指向的是本地已有的对象。<code>origin</code>
+              只是远程仓库的常用别名。
+            </p>
+            <div class="terminal">
+              <div class="code-title">
+                先取回，再决定是否整合 · 假设使用 origin 和 main
+              </div>
+              <pre
+                tabindex="0"
+                aria-label="先取回，再决定是否整合 · 假设使用 origin 和 main"
+              ><code><span class="cmd"><span class="verb">git fetch</span> origin</span>  <span class="comment"># 常规配置下更新 origin/*，不改当前分支或工作区</span>
+<span class="cmd"><span class="verb">git log</span> <span class="flag">--oneline</span> <span class="ref">HEAD</span>..origin/main</span>  <span class="comment"># 对方有、当前分支还没有的提交</span>
+<span class="cmd"><span class="verb">git log</span> <span class="flag">--oneline</span> origin/main..<span class="ref">HEAD</span></span>  <span class="comment"># 当前分支有、对方还没有的提交</span></code></pre>
+            </div>
+            <p>
+              假设昨天三者都指向 A，今天同事把服务器推到了 B。你
+              <code>fetch</code> 之后，本地的 <code>origin/main</code> 到了
+              B，你正在工作的 <code>main</code> 还在
+              A。只想看同事做了什么，到这里就够了。
+            </p>
+            <p>
+              <strong>pull = fetch，然后尝试整合。</strong
+              >在已设置上游的分支上，<code>git pull --ff-only</code>
+              只接受快进：本地与上游已分叉时会停下，不会偷偷生成合并提交。<code
+                >git pull --rebase</code
+              >
+              会尝试重放本地独有的提交；<code>git pull --no-rebase</code> 选择
+              merge。不要假设所有电脑上的裸 <code>pull</code> 都是同一种策略。
+            </p>
+            <p>
+              <strong>push 的方向相反：</strong
+              ><code>git push origin main</code>
+              发送远端缺少的对象，并请求服务器把它的
+              <code>main</code> 移到你的本地
+              <code>main</code
+              >。被提示“非快进”时，常见原因是对方已有你没包含的提交。先 fetch
+              看两边，再决定怎么整合，不要把强推当作重试按钮。
+            </p>
+            <h3 id="remote-push">第一次推送：把“提交、上传、合并”拆开理解</h3>
+            <p>
+              <code>commit</code> 只在本地记版本；<code>push</code>
+              才把对象和分支更新发到服务器；把功能分支推上去，不代表它已经进入
+              <code>main</code>。最后一步通常通过 PR 评审合并。
+            </p>
+            <p>
+              假设已经在 <code>feature/login</code> 上提交了修改，远程别名是
+              <code>origin</code>，默认分支是 <code>main</code>。若项目使用
+              <code>master</code>，应使用仓库的实际名称。
+            </p>
+            <div class="terminal">
+              <div class="code-title">推送前先核对目标</div>
+              <pre
+                tabindex="0"
+                aria-label="推送前先核对目标"
+              ><code>git status --short --branch
+git branch -vv
+git remote -v
+git fetch origin
+git log --oneline --left-right HEAD...origin/main
+git push -u origin HEAD</code></pre>
+            </div>
+            <p>
+              <code>HEAD</code> 指当前分支顶端；此处推到远端同名分支。<code
+                >-u</code
+              >
+              为成功推送的分支记录上游关联，以后
+              <code>git status</code>
+              能显示相对上游的领先／落后。计数只基于本地保存的远程跟踪引用，先
+              fetch 才能判断最新状态。
+            </p>
+            <p>
+              如果远端已有同名分支而推送被拒，比较的应是
+              <code>origin/feature/login</code>，不能只比较
+              <code>origin/main</code>。先核对对方提交，再选择 merge 或
+              rebase；完成冲突处理与验证后重新推送。
+            </p>
+            <details>
+              <summary>已发布的个人分支做了 rebase，怎样更新远端？</summary>
+              <div class="details-body">
+                <p>
+                  先确认这条分支允许改写，而且没有同事依赖旧历史。<code
+                    >--force-with-lease</code
+                  >
+                  比裸
+                  <code>--force</code>
+                  多一道检查：远端引用必须仍等于你预期的位置。它<strong>不判断改写后的内容是否正确</strong>，也不替代协作确认。
+                </p>
+                <p>
+                  未显式写期望提交时，它通常参考本地远程跟踪引用；编辑器后台
+                  fetch
+                  可能更新这个参考点，削弱保护。要把检查固定在刚审阅的位置，可在本地改写之前记录期望值：
+                </p>
+                <div class="terminal">
+                  <div class="code-title">仅用于明确允许改写的个人分支</div>
+                  <pre
+                    tabindex="0"
+                    aria-label="仅用于明确允许改写的个人分支"
+                  ><code># 假设当前分支就是 feature/login，且远端已存在该分支
+git fetch origin
+expected=$(git rev-parse refs/remotes/origin/feature/login)
+git log --oneline --left-right HEAD...origin/feature/login
+# 先审阅并整合应保留的远端提交，再完成自己的历史改写
+# 此后保持 expected 不变；确认改写正确后才执行下一行
+git push --force-with-lease=&quot;refs/heads/feature/login:$expected&quot; origin HEAD:refs/heads/feature/login</code></pre>
+                </div>
+                <p>
+                  若 lease
+                  拒绝，说明远端不再等于期望值。回到比较步骤，不能简单重新赋值后强推。共享主分支和受保护分支按团队规则处理。
+                </p>
+              </div>
+            </details>
+            <h3 id="authentication">身份配置与仓库认证，是两回事</h3>
+            <p>
+              <code>user.name</code> /
+              <code>user.email</code> 写入提交元数据，不会让你获得 GitHub
+              访问权。HTTPS 使用令牌或凭据管理器认证；SSH
+              使用密钥对认证。登录成功后，还要拥有目标仓库以及相应分支的权限。
+            </p>
+            <ul>
+              <li>
+                <strong>个人电脑：</strong>可用 GitHub CLI
+                的网页授权，或配合系统密钥库的 Git Credential
+                Manager。设备码来自正在登录的程序，不是短信验证码；在 GitHub
+                页面检查应用名和权限范围。
+              </li>
+              <li>
+                <strong>临时环境：</strong>优先短期、最小权限凭据。<code
+                  >credential-cache</code
+                >
+                只在进程内存中保留凭据，超时或进程退出后会丢失；<code
+                  >credential-store</code
+                >
+                会明文保存，不等于系统密钥库。
+              </li>
+              <li>
+                <strong>存储需核对：</strong>GitHub CLI
+                找不到可用系统密钥库时，可能回退为明文配置文件。完成网页登录并不自动证明凭据已加密存储。
+              </li>
+              <li>
+                <strong>排查分层：</strong
+                >“无法读取用户名”通常是缺少可用凭据；“没有权限”要核对仓库访问；“非快进拒绝”是历史关系问题，不是令牌失效。
+              </li>
+            </ul>
+            <p class="source-note">
+              查原文：<a
+                href="https://www.kernel.org/pub/software/scm/git/docs/git-push.html"
+                >push 与 lease</a
+              >
+              ·
+              <a
+                href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/about-authentication-to-github"
+                >GitHub 认证方式</a
+              >
+              ·
+              <a href="https://cli.github.com/manual/gh_auth_login"
+                >GitHub CLI 凭据存储</a
+              >。
+            </p>
+            <h3 id="topic-8">merge 与 rebase：用同一个分叉看差别</h3>
+            <div class="terminal">
+              <div class="code-title">
+                起点相同 · 字母代表提交，线表示亲缘关系
+              </div>
+              <pre
+                tabindex="0"
+                aria-label="起点相同 · 字母代表提交，线表示亲缘关系"
+              ><code><span class="out">A──B──C       main</span>
+<span class="out">   └──D──E    feature</span></code></pre>
+            </div>
+            <p>
+              <strong>快进</strong>是不分叉的特例：如果 <code>main</code> 仍停在
+              B，合并 <code>feature</code> 时只需让 <code>main</code> 从 B 指到
+              E，不必制造新提交。上图中 <code>main</code> 已有
+              C，因此两条路确实分开了。
+            </p>
+            <div class="table-wrap">
+              <table class="wide" aria-label="同一个分叉的两种整合方式">
+                <thead>
+                  <tr>
+                    <th scope="col">做法</th>
+                    <th scope="col">结果长什么样</th>
+                    <th scope="col">哪些编号变了？</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="做法">
+                      <span class="cell"
+                        >在 main 上 <code>git merge feature</code></span
+                      >
+                    </td>
+                    <td data-label="结果长什么样">
+                      <span class="cell"
+                        >通常产生合并提交 M，父提交分别是 C 和
+                        E，两条路线都保留。</span
+                      >
+                    </td>
+                    <td data-label="哪些编号变了？">
+                      <span class="cell">C、D、E 都不变。M 是新对象。</span>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="做法">
+                      <span class="cell"
+                        >在 feature 上 <code>git rebase main</code></span
+                      >
+                    </td>
+                    <td data-label="结果长什么样">
+                      <span class="cell"
+                        >把 D、E 各自引入的改动依次应用到 C 后面，得到
+                        C—D′—E′。main 仍停在 C。</span
+                      >
+                    </td>
+                    <td data-label="哪些编号变了？">
+                      <span class="cell"
+                        >真正重放的 D′、E′
+                        通常有新编号，因为父提交换了；若无须重放则不必改写。</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p>
+              如果是尚未共享的功能分支，想跟上服务器的主分支，可先
+              <code>git fetch origin</code>，再在自己的功能分支上运行
+              <code>git rebase origin/main</code>。写
+              <code>git rebase main</code> 用的是<strong>本地</strong>
+              main，不保证是服务器的最新位置。不要随意重放别人已基于它开发的提交。
+            </p>
+            <div class="graph-pair">
+              <figure>
+                <figcaption>merge：保留两条历史</figcaption>
+                <pre aria-label="merge 后 M 同时以 C 和 E 为父提交">
+A──B──C────M   main
+    ╲      ╱
+     D────E    feature</pre
+                >
+              </figure>
+              <figure>
+                <figcaption>rebase：重放后改变父提交</figcaption>
+                <pre aria-label="rebase 后 D 和 E 重放为 C 后面的 D撇和E撇">
+A──B──C        main
+       ╲
+        D′──E′ feature</pre
+                >
+              </figure>
+            </div>
+            <p>
+              图中的线表示父子关系，不是文件复制。<code>merge --squash</code>
+              又是另一种选择：把合并结果准备到暂存区，随后普通提交只有当前分支这一个父提交，不保留完整的合并亲缘关系。后续维护长期分支时要考虑这个差别。
+            </p>
+            <h3 id="topic-9">冲突：Git 不是只拿两份文件比一比</h3>
+            <p>
+              普通三方合并会参考<strong>共同祖先、当前一侧和另一侧</strong>。还是上图，如果
+              B 的某行写着“标题：草稿”，只有 C 改成了“标题：发布”，通常直接采用
+              C。若 C 改为“发布”、E 却改为“审核”，Git
+              不知道你想保留哪个业务含义，就停下来让你决定。
+            </p>
+            <div class="terminal">
+              <div class="code-title">
+                普通 merge 的文本冲突 · 这是文件内容，不是命令
+              </div>
+              <pre
+                tabindex="0"
+                aria-label="普通 merge 的文本冲突 · 这是文件内容，不是命令"
+              ><code><span class="out">&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</span>
+<span class="out">标题：发布</span>
+<span class="out">=======</span>
+<span class="out">标题：审核</span>
+<span class="out">&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</span></code></pre>
+            </div>
+            <p>
+              先
+              <code>git status</code>
+              找到冲突路径。把文件编辑成真正想留下的最终内容，删掉标记；如果最终决定删除文件，就用
+              <code>git rm</code> 记录。不要用“永远选上半段”当规则：rebase 时
+              HEAD
+              一侧是新基底及已重放的结果，另一侧才是正在重放的旧提交。删除/修改或二进制冲突也可能没有这些文字标记。
+            </p>
+            <div class="table-wrap">
+              <table class="wide" aria-label="冲突中的继续与放弃">
+                <thead>
+                  <tr>
+                    <th scope="col">当前操作</th>
+                    <th scope="col">处理完如何继续</th>
+                    <th scope="col">想取消这次操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="当前操作">
+                      <span class="cell">普通 merge</span>
+                    </td>
+                    <td data-label="处理完如何继续">
+                      <span class="cell"
+                        ><code>git add -- 文件名</code> 后，<code
+                          >git merge --continue</code
+                        ></span
+                      >
+                    </td>
+                    <td data-label="想取消这次操作">
+                      <span class="cell"
+                        >合并仍在进行时用 <code>git merge --abort</code></span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="当前操作">
+                      <span class="cell">rebase</span>
+                    </td>
+                    <td data-label="处理完如何继续">
+                      <span class="cell"
+                        ><code>git add -- 文件名</code> 后，<code
+                          >git rebase --continue</code
+                        >；重放下一次提交时可能要再解一次</span
+                      >
+                    </td>
+                    <td data-label="想取消这次操作">
+                      <span class="cell"
+                        >变基仍在进行时用 <code>git rebase --abort</code></span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <details>
+              <summary>想看原理：冲突时，暂存区里有什么？</summary>
+              <div class="details-body">
+                <p>
+                  运行
+                  <code>git ls-files -u</code
+                  >。普通双头合并中，一个未解决的路径最多有三条记录：阶段 1
+                  是共同祖先，2 是当前一侧，3
+                  是合入一侧；某侧删除文件时，对应记录可能缺席。<code
+                    >git add</code
+                  >
+                  最终文件后，这些条目会被一个普通的阶段 0
+                  条目取代。这就是“已解决”的实际含义，不代表代码已经通过测试。
+                </p>
+              </div>
+            </details>
+            <div class="note warn">
+              <span class="tag">开始合并前</span
+              >先提交或妥善保存手头修改，尽量从干净工作区出发。尤其是合并前就有未提交改动时，<code
+                >merge --abort</code
+              >
+              不保证能还原你开始前的每个细节。
+            </div>
+            <h3 id="topic-10">团队流程：先理解一种，再认其他名字</h3>
+            <ul>
+              <li>
+                <strong>功能分支 + PR（如 GitHub Flow）：</strong
+                >从主分支开短期分支 → 开发和测试 → 发起合并请求 → 评审后合并。PR
+                属于协作平台，不是 Git 对象。
+              </li>
+              <li>
+                <strong>Git Flow：</strong>用 main、develop、release
+                等分支区分开发、发布和修复。需要维护多个发布阶段时有用，代价是分支间的同步工作。
+              </li>
+              <li>
+                <strong>主干开发（Trunk-Based）：</strong
+                >把小修改频繁集成到主干，常配自动测试和功能开关。关键是缩短分叉时间，而不是禁止一切分支。
+              </li>
+            </ul>
+            <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
+          </section>
+          <section class="layer" id="l4" aria-labelledby="l4-title">
+            <div class="chapter-head">
+              <span class="chapter-id">L4</span>
+              <h2 id="l4-title">进阶与救援</h2>
+              <span class="serial" aria-hidden="true">/ RECOVERY</span>
+            </div>
+            <p class="layer-sub">
+              先判断丢的是“指向提交的名字”，还是“从没保存进 Git
+              的内容”。两者的救法不同。
+            </p>
+            <h3 id="rescue-lab">救回一次提交：先给它起个名字</h3>
+            <p>
+              一次回退往往只是把分支书签挪走，旧提交不一定立即消失。<code
+                >git log</code
+              >
+              从现在的书签沿父链接看历史；<code>git reflog</code> 看的是<strong
+                >这台电脑上，HEAD 等引用曾经指向哪里</strong
+              >。真实翻车时，先停下会写入或清理仓库的操作，用
+              <code>git status</code> 看现场。查到可疑的提交号后，先用
+              <code>git show --stat 提交号</code> 核对，再用
+              <code>git branch rescue-found 提交号</code>
+              给它一个新名字。这样不会切分支，也不会覆盖眼前的文件。
+            </p>
+            <div class="lab">
+              <h4>练习：让第三版从当前历史里“消失”，再找回来</h4>
+              <p>
+                只在 <a href="#lab">L1 的临时仓库</a>里做，接在第③步之后：<code
+                  >git show HEAD:note.txt</code
+                >
+                应该是 v2，<code>cat note.txt</code> 应该是 v3。这里特意用
+                <code>--soft</code>，练习移动书签，不丢工作区内容。
+              </p>
+              <div class="terminal" data-example="rescue-move">
+                <div class="code-title">
+                  先保存第三版，再把练习分支向后移一步
+                </div>
+                <pre
+                  tabindex="0"
+                  aria-label="先保存第三版，再把练习分支向后移一步"
+                ><code><span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> drill/reflog</span>
+<span class="cmd"><span class="verb">git add</span> -- note.txt</span>
+<span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;练习：留下第三版&quot;</span></span>
+<span class="cmd"><span class="verb">git reset</span> <span class="flag">--soft</span> <span class="ref">HEAD~1</span></span>
+<span class="cmd"><span class="verb">git log</span> -1 <span class="flag">--oneline</span></span>
+<span class="cmd"><span class="verb">git reflog</span> -4</span></code></pre>
+              </div>
+              <p>
+                <code>log</code> 的顶端现在是“记录第二版”，但
+                <code>reflog</code>
+                里仍有“练习：留下第三版”。如果中间没有执行其他移动 HEAD
+                的操作，它应当位于
+                <code>HEAD@{1}</code
+                >。<strong>先核对提交说明</strong>；若位置不同，就把下面的定位符换成刚看到的实际提交号。不要照抄别人的序号。
+              </p>
+              <div class="terminal" data-example="rescue-check">
+                <div class="code-title">
+                  核对后建一个救援分支 · 无需再次 reset
+                </div>
+                <pre
+                  tabindex="0"
+                  aria-label="核对后建一个救援分支 · 无需再次 reset"
+                ><code><span class="cmd"><span class="verb">git show</span> <span class="flag">--stat</span> <span class="str">&#x27;HEAD@{1}&#x27;</span></span>
+<span class="cmd"><span class="verb">git branch</span> rescue-note <span class="str">&#x27;HEAD@{1}&#x27;</span></span>
+<span class="cmd"><span class="verb">git show</span> rescue-note:note.txt</span>
+<span class="cmd"><span class="verb">git show</span> <span class="ref">HEAD</span>:note.txt</span></code></pre>
+              </div>
+              <p>
+                后两行应依次输出
+                <strong>v3、v2</strong
+                >。现在旧提交有了自己的名字，练习分支仍在第二版。找回提交与“立刻把整个工作目录退回去”是两件事。
+              </p>
+            </div>
+            <div class="note warn">
+              <span class="tag">reflog 不是备份</span>它属于本地仓库，不随 clone
+              或 push
+              同步，记录也会过期；没有引用保护的对象还可能被清理。它能帮你找旧提交的入口，不能重建只在编辑器或工作区出现过的字节。后一种情况优先查编辑器本地历史或系统备份。
+            </div>
+            <h3 id="topic-11">定位回归：用 bisect 把排查范围减半</h3>
+            <p>
+              已知某个旧版本正常，当前版本有错，但中间有很多提交。先准备一项能稳定判断“好/坏”的测试，从干净工作区执行
+              <code>git bisect start</code>、<code>git bisect bad</code>，再用
+              <code>git bisect good 已知好提交</code> 标定另一端。Git
+              会选一个中间版本让你测试。
+            </p>
+            <p>
+              每测一轮，只运行<strong>一条</strong>：正常就
+              <code>git bisect good</code>，复现就
+              <code>git bisect bad</code>；若那个版本根本无法测试，用
+              <code>git bisect skip</code
+              >。最后得到的是这项测试由好变坏的候选提交，仍需读代码确认原因。结束运行
+              <code>git bisect reset</code>，回到开始时的位置。
+            </p>
+            <h3 id="rescue-order">现场排查顺序：先留证，再恢复</h3>
+            <ol>
+              <li>
+                <strong>确认位置：</strong
+                ><code>git status --short --branch</code>、<code
+                  >git log -5 --oneline</code
+                >；有冲突时先确认正在 merge、rebase 还是 cherry-pick。
+              </li>
+              <li>
+                <strong>保存未提交内容：</strong>另存重要文件或记录 patch；<code
+                  >git diff</code
+                >
+                不包含未跟踪文件，也不能只凭一份普通文本 patch
+                保证二进制内容完整。
+              </li>
+              <li>
+                <strong>寻找有提交的版本：</strong>查本地
+                reflog、其他分支、远程分支或同事副本；用
+                <code>git show</code> 核对，再创建救援分支。
+              </li>
+              <li>
+                <strong>恢复所需范围：</strong
+                >只要一个文件，就从已确认的提交恢复路径；需要整个旧提交，先在独立分支或
+                worktree 查看，避免覆盖当前现场。
+              </li>
+            </ol>
+            <p>
+              已经记录进对象库也不意味着永久可恢复；暂存过但从未提交的 blob
+              可能成为不可达对象，不能依赖它代替备份。真正没有进入 Git
+              的字节，应查编辑器历史或系统备份。
+            </p>
+            <h3 id="topic-12">按现场选工具</h3>
+            <div class="table-wrap">
+              <table class="wide" aria-label="进阶工具按用途查">
+                <thead>
+                  <tr>
+                    <th scope="col">想做什么</th>
+                    <th scope="col">工具</th>
+                    <th scope="col">操作前要知道</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="想做什么">
+                      <span class="cell">把一个修复带到维护分支</span>
+                    </td>
+                    <td data-label="工具">
+                      <span class="cell"
+                        ><code>git cherry-pick 提交号</code></span
+                      >
+                    </td>
+                    <td data-label="操作前要知道">
+                      <span class="cell"
+                        >应用那次提交引入的改动，通常创建新提交，不会把整个源分支并过来。若依赖前序改动，仍需解决冲突并测试。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想做什么">
+                      <span class="cell">整理最近几次本地提交</span>
+                    </td>
+                    <td data-label="工具">
+                      <span class="cell"
+                        ><code>git rebase -i HEAD~3</code></span
+                      >
+                    </td>
+                    <td data-label="操作前要知道">
+                      <span class="cell"
+                        >在至少有对应父提交的分支上，对最近三次提交改序、合并（squash）或改说明（reword）。只整理尚未共享的历史。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想做什么">
+                      <span class="cell">临时收起手头工作</span>
+                    </td>
+                    <td data-label="工具">
+                      <span class="cell"
+                        ><code
+                          >git stash push -u -m &quot;临时草稿&quot;</code
+                        ></span
+                      >
+                    </td>
+                    <td data-label="操作前要知道">
+                      <span class="cell"
+                        >默认收已跟踪文件的暂存与未暂存改动；<code>-u</code>
+                        才包括普通未跟踪文件，不含被忽略的文件。用
+                        <code>git stash list</code> 查看。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想做什么">
+                      <span class="cell">恢复收起的修改</span>
+                    </td>
+                    <td data-label="工具">
+                      <span class="cell"><code>git stash apply</code></span>
+                    </td>
+                    <td data-label="操作前要知道">
+                      <span class="cell"
+                        >先应用但保留备份；需要恢复原暂存状态时可尝试
+                        <code>--index</code>。<code>pop</code>
+                        在应用成功后会移除该条目，发生冲突时通常保留。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="想做什么">
+                      <span class="cell">同时处理两个分支</span>
+                    </td>
+                    <td data-label="工具">
+                      <span class="cell"
+                        ><code
+                          >git worktree add -b hotfix ../hotfix main</code
+                        ></span
+                      >
+                    </td>
+                    <td data-label="操作前要知道">
+                      <span class="cell"
+                        >从 main 新建 hotfix
+                        分支和另一个工作目录。它们共享对象和大部分引用，各有自己的
+                        HEAD、索引和工作区；分支名与目标目录须可用。</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <details>
+              <summary>工程实践：哪些事不是 Git 自动替你做的？</summary>
+              <div class="details-body">
+                <ul>
+                  <li>
+                    <strong>忽略文件：</strong
+                    ><code>.gitignore</code>
+                    不会让已跟踪的文件消失。若已跟踪配置文件，先确认团队处理方式；<code
+                      >git rm --cached -- 文件名</code
+                    >
+                    仅从当前索引移除，再提交通知其他人停止跟踪，本机文件保留，旧提交仍有它。若文件含真实密钥，应先撤销或轮换密钥。
+                  </li>
+                  <li>
+                    <strong>提交前检查：</strong>Git hooks
+                    可以触发检查；前端项目常用 Husky 安装钩子，用 lint-staged
+                    只检查暂存的文件。要让所有合并都经过同一检查，还需要服务端或
+                    CI；本地钩子不是团队门禁。
+                  </li>
+                  <li>
+                    <strong>提交说明：</strong>Conventional Commits 的
+                    <code>feat:</code> / <code>fix:</code> 是团队约定，不是 Git
+                    对象类型；规范一致时，发布工具可以据此生成变更记录。
+                  </li>
+                  <li>
+                    <strong>多仓库：</strong>submodule
+                    在父仓库中记录子仓库的特定提交；subtree
+                    把另一项目的内容纳入当前目录。仅在需要管理独立项目的版本关系时再学。
+                  </li>
+                </ul>
+              </div>
+            </details>
+            <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
+          </section>
+          <section class="layer" id="base" aria-labelledby="base-title">
+            <div class="chapter-head">
+              <span class="chapter-id">A1</span>
+              <h2 id="base-title">易混命令对照</h2>
+              <span class="serial" aria-hidden="true">/ QUICK INDEX</span>
+            </div>
+            <p class="layer-sub">从眼前的情况出发选命令，不按命令名猜用途。</p>
+            <div class="table-wrap">
+              <table class="wide" aria-label="从现场选下一步">
+                <thead>
+                  <tr>
+                    <th scope="col">我现在想……</th>
+                    <th scope="col">优先考虑</th>
+                    <th scope="col">为什么</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell">撤回刚才的 add，但继续编辑</span>
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"
+                        ><code>git restore --staged -- 文件名</code></span
+                      >
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >改的是暂存区，不覆盖工作区。和“扔掉未暂存修改”正好不同。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell">让一个文件放弃还没暂存的修改</span>
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"
+                        >先 <code>git diff -- 文件名</code>，确认后再
+                        <code>git restore -- 文件名</code></span
+                      >
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >从暂存区覆盖工作区，不是默认从上一次提交恢复。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell"
+                        >撤回仅在本地的最近一次提交，保留改动</span
+                      >
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"
+                        ><code>git reset --soft HEAD~1</code></span
+                      >
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >只移当前分支；索引和工作区都保持原样。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell">抵消已经共享的修改</span>
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"><code>git revert 提交号</code></span>
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >追加反向提交，不要求同事把分支往回挪。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell">先看看同事提交了什么</span>
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"
+                        ><code>git fetch origin</code>，再比较
+                        <code>HEAD..origin/main</code></span
+                      >
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >先取回，不整合；需要快进同步时再考虑
+                        <code>pull --ff-only</code>。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell">让两个已分叉的分支合到一起</span>
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"
+                        >要保留两条历史用 merge；整理自己的未共享提交可用
+                        rebase</span
+                      >
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >merge 保留已有提交；rebase 真正重放时会写新提交。</span
+                      >
+                    </td>
+                  </tr>
+                  <tr>
+                    <td data-label="我现在想……">
+                      <span class="cell">找回回退前做过的提交</span>
+                    </td>
+                    <td data-label="优先考虑">
+                      <span class="cell"
+                        ><code>git reflog</code> → 核对提交 → 建救援分支</span
+                      >
+                    </td>
+                    <td data-label="为什么">
+                      <span class="cell"
+                        >先给旧提交一个名字，不再覆盖现场。</span
+                      >
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
+          </section>
+          <section class="layer" id="path" aria-labelledby="path-title">
+            <div class="chapter-head">
+              <span class="chapter-id">A2</span>
+              <h2 id="path-title">学习路径与资料</h2>
+              <span class="serial" aria-hidden="true">/ READING PATH</span>
+            </div>
+            <p class="layer-sub">
+              每一步都有一个能自己验证的问题。能答出来，再往下走。
+            </p>
+            <ol class="route">
+              <li>
+                <strong>第一次：预测提交。</strong>做
+                <a href="#lab">v1 / v2 / v3 实验</a>，不看答案说出两条 diff
+                分别比较谁。能解释“文件已经是 v3，提交却是 v2”，就掌握了暂存区。
+              </li>
+              <li>
+                <strong>第二次：读出快照。</strong>先从
+                <code>git cat-file -p HEAD</code> 找到 tree，再用
+                <code>git ls-tree HEAD</code> 找到文件的
+                blob。比较两次提交里没改过的文件：它们的编号是否相同？
+              </li>
+              <li>
+                <strong>合作前：看一眼分叉。</strong>读
+                <a href="#l3">远程与合并</a>，在纸上画出本地 main、origin/main
+                和服务器 main。想象同事推送一次、你再 fetch
+                一次：每一步哪个名字会动？
+              </li>
+              <li>
+                <strong>最后：恢复一次，不覆盖现场。</strong>做
+                <a href="#rescue-lab">救援分支练习</a
+                >，亲手验证两个分支能同时指向不同版本。回到真实项目后，先用
+                status、diff、log 这类只读命令确认，再选择会写入的操作。
+              </li>
+            </ol>
+            <div class="note">
+              <span class="tag">遇到没见过的命令，问三句</span
+              >它<strong>从哪里读</strong>？它<strong>往哪里写</strong>？<strong>我想保留的那一版</strong>，现在有没有提交或另一份备份？
+            </div>
+            <h3 id="self-check">先写自己的解释，再看参考答案</h3>
+            <p class="answer-note" id="answer-storage">
+              答案仅填写在当前页面；启用脚本后会尝试保存在当前浏览器。重要笔记请导出。
+            </p>
+            <div class="question">
+              <h4>
+                HEAD 是 v1，暂存区是 v2，工作区是 v3。此刻 commit
+                会保存什么？两条 diff 各比较谁？
+              </h4>
+              <label for="answer-state">我的解释</label
+              ><textarea
+                id="answer-state"
+                data-answer="state"
+                placeholder="写下比较对象、使用条件，以及可能的代价。"
+              ></textarea>
+              <div class="print-answer" data-print-answer="state"></div>
+              <details>
+                <summary>查看参考答案</summary>
+                <div class="details-body">
+                  <p>
+                    保存 v2。git diff --staged 比较 HEAD 与暂存区（v1→v2）；git
+                    diff 比较暂存区与工作区（v2→v3）。
+                  </p>
+                </div>
+              </details>
+            </div>
+            <div class="question">
+              <h4>
+                同事推送新提交后，你执行 fetch。main、origin/main
+                和工作区分别怎样变化？
+              </h4>
+              <label for="answer-remote">我的解释</label
+              ><textarea
+                id="answer-remote"
+                data-answer="remote"
+                placeholder="写下比较对象、使用条件，以及可能的代价。"
+              ></textarea>
+              <div class="print-answer" data-print-answer="remote"></div>
+              <details>
+                <summary>查看参考答案</summary>
+                <div class="details-body">
+                  <p>
+                    通常只更新 origin/main 等远程跟踪引用并下载对象；本地 main
+                    和工作区不因此整合对方修改。服务器分支此前已由同事更新。
+                  </p>
+                </div>
+              </details>
+            </div>
+            <div class="question">
+              <h4>
+                已经共享的错误提交应优先怎么撤销？仅本地的提交想撤回但保留改动呢？
+              </h4>
+              <label for="answer-undo">我的解释</label
+              ><textarea
+                id="answer-undo"
+                data-answer="undo"
+                placeholder="写下比较对象、使用条件，以及可能的代价。"
+              ></textarea>
+              <div class="print-answer" data-print-answer="undo"></div>
+              <details>
+                <summary>查看参考答案</summary>
+                <div class="details-body">
+                  <p>
+                    共享提交通常用 revert 追加抵消提交；仅本地且确认要重写时可用
+                    reset --soft，移动分支但保留索引与工作区。revert
+                    仍可能冲突。
+                  </p>
+                </div>
+              </details>
+            </div>
+            <div class="question">
+              <h4>
+                reset 后找到了旧提交号，为什么先 branch rescue，而不是再次 reset
+                --hard？
+              </h4>
+              <label for="answer-rescue">我的解释</label
+              ><textarea
+                id="answer-rescue"
+                data-answer="rescue"
+                placeholder="写下比较对象、使用条件，以及可能的代价。"
+              ></textarea>
+              <div class="print-answer" data-print-answer="rescue"></div>
+              <details>
+                <summary>查看参考答案</summary>
+                <div class="details-body">
+                  <p>
+                    先建立引用保护旧提交，不切分支、不覆盖眼前文件。确认内容后再选择按路径恢复、cherry-pick
+                    或在独立工作区查看。
+                  </p>
+                </div>
+              </details>
+            </div>
+            <button
+              class="export-answers"
+              id="export-answers"
+              type="button"
+              hidden
+            >
+              导出复习答案
+            </button>
+            <p class="status-message" id="answer-status" role="status"></p>
+            <h3 id="topic-13">按问题查原文</h3>
+            <p>
+              正文、图解和练习都在本文件中；搜索、主题与答案记录不请求外部服务。下面的官方资料需联网打开。文档站访问受限时，可查看
+              Git 项目的文档源码或 kernel.org 镜像。终端里也可以用
+              <code>git help restore</code> 这样的命令查看本机版本的说明。
+            </p>
+            <div class="sources">
+              <a href="https://git-scm.com/book/en/v2/Git-Internals-Git-Objects"
+                >对象如何连接</a
+              ><a href="https://git-scm.com/book/en/v2/Git-Internals-Packfiles"
+                >打包与差量</a
+              ><a href="https://git-scm.com/docs/git-restore"
+                >restore 的默认来源</a
+              ><a href="https://git-scm.com/docs/git-reset">reset 的两种形式</a
+              ><a href="https://git-scm.com/docs/git-pull">pull 的整合策略</a
+              ><a href="https://git-scm.com/docs/git-merge">合并与冲突</a
+              ><a href="https://git-scm.com/docs/git-reflog"
+                >reflog 的范围与过期</a
+              ><a href="https://github.com/git/git/tree/master/Documentation"
+                >Git 文档源码</a
+              ><a href="https://www.kernel.org/pub/software/scm/git/docs/"
+                >Git 手册镜像</a
+              >
+            </div>
+            <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
+          </section>
+        </main>
+        <footer>
+          <div class="wrap">
+            <strong>Git 学习手册</strong><span>从心智模型到进阶救援</span
+            ><a href="#top">回到开头 ↑</a>
+          </div>
+        </footer>
+      </div>
+    </div>
+    <div
+      id="reader-status"
+      class="sr-only"
+      role="status"
+      aria-live="polite"
+    ></div>
+    <script>
+      (() => {
+        "use strict";
+        const $ = (selector) => document.querySelector(selector);
+        const all = (selector) => [...document.querySelectorAll(selector)];
+        const storageKey = "git-handbook-reader-v1";
+        let preferences = {};
+        let canStore = true;
+        try {
+          const saved = JSON.parse(localStorage.getItem(storageKey) || "{}");
+          if (saved && typeof saved === "object" && !Array.isArray(saved))
+            preferences = saved;
+          localStorage.setItem(storageKey, JSON.stringify(preferences));
+        } catch {
+          canStore = false;
+        }
+        const save = () => {
+          if (!canStore) return;
+          try {
+            localStorage.setItem(storageKey, JSON.stringify(preferences));
+          } catch {
+            canStore = false;
+            $("#answer-storage").textContent =
+              "浏览器不允许持久保存。当前填写仍保留在页面，请及时导出。";
+          }
+        };
+        if (canStore)
+          $("#answer-storage").textContent =
+            "答案自动保存在当前浏览器，不上传。换浏览器、移动文件或清理数据后可能无法读取，请导出保留。";
+        else
+          $("#answer-storage").textContent =
+            "当前浏览器无法保存答案。填写后请导出，刷新页面可能丢失内容。";
+        if (preferences.theme === "light")
+          document.documentElement.dataset.theme = "light";
+        const themeButton = $("#theme-toggle");
+        const themeLabel = () => {
+          const light = document.documentElement.dataset.theme === "light";
+          themeButton.textContent = light ? "深色" : "浅色";
+          themeButton.setAttribute(
+            "aria-label",
+            light ? "切换为深色主题" : "切换为浅色主题",
+          );
+          themeButton.setAttribute("aria-pressed", String(light));
+        };
+        themeLabel();
+        themeButton.addEventListener("click", () => {
+          preferences.theme =
+            document.documentElement.dataset.theme === "light"
+              ? "dark"
+              : "light";
+          document.documentElement.dataset.theme = preferences.theme;
+          themeLabel();
+          save();
+        });
+        $("#reader-tools").hidden = false;
+        const searchArea = $("#search-area");
+        const searchInput = $("#handbook-search");
+        const searchToggle = $("#search-toggle");
+        const searchList = $("#search-results");
+        const searchCount = $("#search-count");
+        const entries = all("main h2, main h3").map((heading) => {
+          let content = heading.textContent;
+          let sibling =
+            heading.tagName === "H2"
+              ? heading.parentElement.nextElementSibling
+              : heading.nextElementSibling;
+          while (
+            sibling &&
+            !/^H[23]$/.test(sibling.tagName) &&
+            !sibling.classList.contains("chapter-end")
+          ) {
+            content += " " + sibling.textContent;
+            sibling = sibling.nextElementSibling;
+          }
+          return {
+            id: heading.id,
+            title: heading.textContent,
+            text: content.replace(/\s+/g, " "),
+            section: heading.closest("section").querySelector("h2").textContent,
+          };
+        });
+        function search() {
+          const query = searchInput.value.trim().toLocaleLowerCase();
+          searchList.replaceChildren();
+          if (!query) {
+            searchCount.textContent = "输入关键词，按章节定位正文。";
+            return;
+          }
+          const terms = query.split(/\s+/);
+          const matches = entries.filter((entry) =>
+            terms.every((term) =>
+              entry.text.toLocaleLowerCase().includes(term),
+            ),
+          );
+          searchCount.textContent = matches.length
+            ? `找到 ${matches.length} 处相关小节`
+            : "没有找到相关小节。试试更短的关键词，例如“暂存”或“推送”。";
+          for (const entry of matches) {
+            const li = document.createElement("li");
+            const link = document.createElement("a");
+            const title = document.createElement("strong");
+            const excerpt = document.createElement("small");
+            link.href = "#" + entry.id;
+            title.textContent = entry.title;
+            const at = entry.text.toLocaleLowerCase().indexOf(terms[0]);
+            excerpt.textContent =
+              entry.section +
+              " · " +
+              (at > 35 ? "…" : "") +
+              entry.text.slice(
+                Math.max(0, at - 35),
+                Math.max(0, at - 35) + 130,
+              ) +
+              "…";
+            link.append(title, excerpt);
+            li.append(link);
+            searchList.append(li);
+            link.addEventListener("click", () => {
+              closeSearch(false);
+            });
+          }
+        }
+        function openSearch() {
+          searchArea.hidden = false;
+          searchToggle.setAttribute("aria-expanded", "true");
+          searchArea.scrollIntoView({ block: "start" });
+          searchInput.focus({ preventScroll: true });
+        }
+        function closeSearch(returnFocus = true) {
+          searchArea.hidden = true;
+          searchToggle.setAttribute("aria-expanded", "false");
+          if (returnFocus) searchToggle.focus({ preventScroll: true });
+        }
+        searchToggle.addEventListener("click", () =>
+          searchArea.hidden ? openSearch() : closeSearch(),
+        );
+        $("#search-close").addEventListener("click", () => closeSearch());
+        searchInput.addEventListener("input", search);
+        searchInput.addEventListener("keydown", (event) => {
+          if (event.key === "Escape") closeSearch();
+          if (event.key === "Enter") searchList.querySelector("a")?.focus();
+        });
+        // 关系图、冲突标记和需人工审阅的强推示例不提供整块复制。
+        all(".terminal").forEach((block) => {
+          const code = block.querySelector("code");
+          if (
+            !code ||
+            code.textContent.includes("--force-with-lease") ||
+            code.textContent.includes("<<<<<<<") ||
+            block.querySelector(".code-title")?.textContent.includes("起点相同")
+          )
+            return;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "copy-button";
+          button.textContent = "复制";
+          button.setAttribute(
+            "aria-label",
+            "复制示例：" +
+              (block.querySelector(".code-title")?.textContent || "命令"),
+          );
+          block.classList.add("has-copy");
+          block.append(button);
+          button.addEventListener("click", async () => {
+            button.disabled = true;
+            button.textContent = "复制中";
+            try {
+              if (!navigator.clipboard?.writeText)
+                throw new Error("clipboard unavailable");
+              await navigator.clipboard.writeText(code.textContent);
+              button.textContent = "已复制";
+              button.dataset.state = "success";
+              $("#reader-status").textContent = "命令已复制。";
+            } catch {
+              const selection = window.getSelection();
+              if (!selection) {
+                button.textContent = "请手动复制";
+                button.dataset.state = "error";
+                $("#reader-status").textContent =
+                  "浏览器未允许复制，请手动选择命令。";
+                return;
+              }
+              const range = document.createRange();
+              range.selectNodeContents(code);
+              selection.removeAllRanges();
+              selection.addRange(range);
+              block.querySelector("pre").focus({ preventScroll: true });
+              button.textContent = "已选中";
+              button.dataset.state = "error";
+              $("#reader-status").textContent =
+                "浏览器未允许自动复制，已选中命令，请使用系统复制操作。";
+            } finally {
+              button.disabled = false;
+              window.setTimeout(() => {
+                button.textContent = "复制";
+                delete button.dataset.state;
+              }, 2200);
+            }
+          });
+        });
+        const answerFields = all("[data-answer]");
+        if (
+          !preferences.answers ||
+          typeof preferences.answers !== "object" ||
+          Array.isArray(preferences.answers)
+        )
+          preferences.answers = {};
+        answerFields.forEach((field) => {
+          const value = preferences.answers[field.dataset.answer];
+          if (typeof value === "string") field.value = value;
+          const syncPrint = () => {
+            document.querySelector(
+              `[data-print-answer="${field.dataset.answer}"]`,
+            ).textContent = field.value || "我的解释：";
+          };
+          syncPrint();
+          field.addEventListener("input", () => {
+            preferences.answers[field.dataset.answer] = field.value;
+            save();
+            syncPrint();
+            $("#answer-status").textContent = canStore
+              ? "已保存到当前浏览器。"
+              : "仅保留在当前页面，请导出。";
+          });
+        });
+        const exportButton = $("#export-answers");
+        exportButton.hidden = false;
+        exportButton.addEventListener("click", () => {
+          const lines = ["# Git 学习手册复习答案", ""];
+          answerFields.forEach((field) => {
+            lines.push(
+              "## " +
+                field
+                  .closest(".question")
+                  .querySelector("h4")
+                  .textContent.replace(/\s+/g, " ")
+                  .trim(),
+              "",
+              field.value.trim() || "（尚未填写）",
+              "",
+            );
+          });
+          const url = URL.createObjectURL(
+            new Blob([lines.join("\n")], {
+              type: "text/markdown;charset=utf-8",
+            }),
+          );
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "Git学习手册复习答案.md";
+          document.body.append(link);
+          link.click();
+          link.remove();
+          window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+          $("#answer-status").textContent =
+            "已发起下载，请在浏览器下载列表确认。";
+        });
+        const navigation = $("#nav-details");
+        const mobile = matchMedia("(max-width: 1099px)");
+        const adaptNavigation = () => {
+          navigation.open = !mobile.matches;
+        };
+        adaptNavigation();
+        mobile.addEventListener("change", adaptNavigation);
+        all(".toc a").forEach((link) =>
+          link.addEventListener("click", () => {
+            if (mobile.matches) navigation.open = false;
+          }),
+        );
+        const navLinks = all(".toc a");
+        const chapters = all("main section.layer");
+        $("#reading-status").hidden = false;
+        let scheduled = false;
+        function updateReading() {
+          const top =
+            document.querySelector(".topbar").getBoundingClientRect().height +
+            36;
+          let active = chapters[0];
+          chapters.forEach((chapter) => {
+            if (chapter.getBoundingClientRect().top <= top) active = chapter;
+          });
+          navLinks.forEach((link) => {
+            if (link.hash === "#" + active.id)
+              link.setAttribute("aria-current", "location");
+            else link.removeAttribute("aria-current");
+          });
+          const range = document.documentElement.scrollHeight - innerHeight;
+          const percent =
+            range > 0
+              ? Math.min(100, Math.round((scrollY / range) * 100))
+              : 100;
+          $("#reading-progress").value = percent;
+          $("#reading-label").textContent = `阅读进度 ${percent}%`;
+          scheduled = false;
+        }
+        window.addEventListener(
+          "scroll",
+          () => {
+            if (!scheduled) {
+              scheduled = true;
+              requestAnimationFrame(updateReading);
+            }
+          },
+          { passive: true },
+        );
+        window.addEventListener("resize", updateReading);
+        updateReading();
+        function revealHash() {
+          let id;
+          try {
+            id = decodeURIComponent(location.hash.slice(1));
+          } catch {
+            return;
+          }
+          const target = document.getElementById(id);
+          if (!target) return;
+          let parent = target.parentElement;
+          while (parent) {
+            if (parent.tagName === "DETAILS") parent.open = true;
+            parent = parent.parentElement;
+          }
+          if (target.matches("h2,h3,section")) {
+            target.tabIndex = -1;
+            target.focus({ preventScroll: true });
+          }
+        }
+        window.addEventListener("hashchange", revealHash);
+        revealHash();
+        let previouslyClosed = [];
+        window.addEventListener("beforeprint", () => {
+          previouslyClosed = all("main details:not([open])");
+          previouslyClosed.forEach((detail) => {
+            detail.open = true;
+          });
+        });
+        window.addEventListener("afterprint", () => {
+          previouslyClosed.forEach((detail) => {
+            detail.open = false;
+          });
+          previouslyClosed = [];
+        });
+        $("#print-button").addEventListener("click", () => window.print());
+      })();
+    </script>
+  </body>
+</html>
