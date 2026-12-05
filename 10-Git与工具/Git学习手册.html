@@ -1268,6 +1268,13 @@
                   <a href="#lab">从实验开始</a><a href="#undo">查询撤销操作</a
                   ><a href="#base">打开命令速查</a>
                 </div>
+                <noscript>
+                  <p class="answer-note">
+                    当前打开方式未运行
+                    JavaScript。正文可继续阅读；如果目录点击无反应，请将完整
+                    HTML 文件交给系统浏览器打开，避免使用聊天应用的附件预览。
+                  </p>
+                </noscript>
               </div>
               <figure class="hero-graph">
                 <div class="panel-head">
@@ -3370,9 +3377,6 @@ A──B──C        main
             link.append(title, excerpt);
             li.append(link);
             searchList.append(li);
-            link.addEventListener("click", () => {
-              closeSearch(false);
-            });
           }
         }
         function openSearch() {
@@ -3517,11 +3521,6 @@ A──B──C        main
         };
         adaptNavigation();
         mobile.addEventListener("change", adaptNavigation);
-        all(".toc a").forEach((link) =>
-          link.addEventListener("click", () => {
-            if (mobile.matches) navigation.open = false;
-          }),
-        );
         const navLinks = all(".toc a");
         const chapters = all("main section.layer");
         $("#reading-status").hidden = false;
@@ -3560,24 +3559,71 @@ A──B──C        main
         );
         window.addEventListener("resize", updateReading);
         updateReading();
-        function revealHash() {
+        function hashTarget(hash) {
+          if (!hash || hash.charAt(0) !== "#") return null;
           let id;
           try {
-            id = decodeURIComponent(location.hash.slice(1));
+            id = decodeURIComponent(hash.slice(1));
           } catch {
-            return;
+            return null;
           }
-          const target = document.getElementById(id);
-          if (!target) return;
+          return document.getElementById(id);
+        }
+        function scrollToTarget(target) {
           let parent = target.parentElement;
           while (parent) {
             if (parent.tagName === "DETAILS") parent.open = true;
             parent = parent.parentElement;
           }
-          if (target.matches("h2,h3,section")) {
-            target.tabIndex = -1;
-            target.focus({ preventScroll: true });
+          if (!target.hasAttribute("tabindex")) target.tabIndex = -1;
+          target.focus({ preventScroll: true });
+          const offset = $(".topbar").getBoundingClientRect().height + 20;
+          window.scrollTo(
+            0,
+            Math.max(
+              0,
+              target.getBoundingClientRect().top + window.scrollY - offset,
+            ),
+          );
+          updateReading();
+        }
+        // 页内跳转不依赖宿主处理 URL；部分附件预览器会拦截 data:/file: 导航。
+        document.addEventListener("click", (event) => {
+          if (
+            event.defaultPrevented ||
+            event.button !== 0 ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey ||
+            !(event.target instanceof Element)
+          )
+            return;
+          const link = event.target.closest('a[href^="#"]');
+          if (
+            !link ||
+            link.hasAttribute("download") ||
+            (link.target && link.target !== "_self")
+          )
+            return;
+          const hash = link.getAttribute("href");
+          const target = hashTarget(hash);
+          if (!target) return;
+          event.preventDefault();
+          closeSearch(false);
+          if (mobile.matches && link.closest(".toc")) navigation.open = false;
+          // 地址记录失败不影响滚动；不再用 location.hash 触发被拦截的导航。
+          try {
+            if (location.hash !== hash)
+              history.pushState(history.state, "", hash);
+          } catch {
+            // 受限预览器可能禁止 History API，仍可在当前文档内阅读。
           }
+          requestAnimationFrame(() => scrollToTarget(target));
+        });
+        function revealHash() {
+          const target = hashTarget(location.hash);
+          if (target) requestAnimationFrame(() => scrollToTarget(target));
         }
         window.addEventListener("hashchange", revealHash);
         revealHash();
