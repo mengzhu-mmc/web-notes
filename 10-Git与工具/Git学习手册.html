@@ -1292,15 +1292,13 @@
                 <p class="kicker">先理解状态，再选择命令</p>
                 <h1>Git 学习手册</h1>
                 <p class="subtitle">从改一行代码，到找回一次提交。</p>
-                <p class="lede">
-                  明明保存了文件，为什么提交里还是旧内容？从这个问题出发，看懂
-                  Git
-                  怎样记下一个版本、合并两个人的修改，以及怎样找回走丢的提交。
-                </p>
-                <div class="reader-entry">
-                  <a href="#lab">从实验开始</a><a href="#undo">查询撤销操作</a
-                  ><a href="#base">打开命令速查</a><a href="#prediction-index">按小节找验收题</a>
+                <p class="lede" id="first-read">第一次读，跟着下面三步走。做完以后，试着回答：我刚提交的是文件的哪一版？推送后，远端哪个分支会变？</p>
+                <div class="reader-entry" aria-label="第一次阅读的三个步骤">
+                  <a href="#lab">① 做 v1 / v2 / v3 实验</a>
+                  <a href="#topic-4">② 读懂 status 和两条 diff</a>
+                  <a href="#remote-push">③ 建功能分支、提交并推送</a>
                 </div>
+                <p class="source-note">进阶选读：<a href="#topic-2">对象怎么存</a>、<a href="#ranges">两个点与三个点</a>、<a href="#topic-8">历史怎么改写</a>。查命令可看<a href="#base">速查表</a>，复习可看<a href="#prediction-index">逐节验收题</a>。</p>
                 <noscript>
                   <p class="answer-note">
                     当前打开方式未运行
@@ -1508,7 +1506,7 @@
                 <div class="details-body"><p>提交里是 <strong>v2</strong>，重新打开文件看到的是 <strong>v1</strong>。普通提交读取暂存区，里面是上次 <code>git add</code> 选中的 v2。把工作区改回 v1 并没有撤销那次暂存，提交也不会用 v2 覆盖工作区。</p></div>
               </details>
             </div>
-            <h3 id="topic-2">一份完整快照，为什么不用把项目复制一遍？</h3>
+            <h3 id="topic-2">进阶选读 · 一份完整快照，为什么不用把项目复制一遍？</h3>
             <p>
               把提交理解成“可以还原整套已跟踪文件的目录”，而不是一份压缩包。Git
               给<strong>内容</strong>算编号（对象
@@ -2071,7 +2069,7 @@
                 <div class="details-body"><p>不加 <code>--staged</code> 只列 <strong><code>b.txt</code></strong>：它的工作区和暂存区不同。加上后只列 <strong><code>a.txt</code></strong>：它的暂存区和版本区的当前提交不同。<code>--name-only</code> 只让输出显示文件名，不改变比较对象。</p></div>
               </details>
             </div>
-            <h3 id="ranges">两个点、三个点：先看前面是 log 还是 diff</h3>
+            <h3 id="ranges">进阶选读 · 两个点、三个点：先看前面是 log 还是 diff</h3>
             <p>
               <code>log</code> 选择一组提交，<code>diff</code>
               比较两份内容；同样的点号，在两个命令中回答的是不同问题。假设
@@ -2460,26 +2458,19 @@
               才把对象和分支更新发到服务器；把功能分支推上去，不代表它已经进入
               <code>main</code>。最后一步通常通过 PR 评审合并。
             </p>
-            <p>
-              假设已经在 <code>feature/login</code> 上提交了修改，远程别名是
-              <code>origin</code>，默认分支是 <code>main</code>。若项目使用
-              <code>master</code>，应使用仓库的实际名称。
-            </p>
-            <div class="terminal" data-io="transcript"><div class="code-title">推送前先核对目标</div><pre tabindex="0" aria-label="推送前先核对目标"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git status --short --branch</span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git branch -vv</span>
+            <p>这一节用你有推送权限的练习仓库，远端名为 <code>origin</code>。前面做 v1 / v2 / v3 的临时仓库默认没有远端；它可以练到提交，推送要在已连接远端的练习仓库里做。</p>
+            <details><summary>还没有功能分支和提交？从这里开始</summary><div class="details-body">
+            <p>从工作区干净的练习仓库开始。先建一个专门写登录笔记的分支：</p>
+            <div class="terminal" data-io="transcript" data-example="push-prepare-branch"><div class="code-title">新建并切到功能分支</div><pre tabindex="0" aria-label="新建并切到功能分支"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git switch -c feature/login</span></code></pre></div>
+            <p>切换成功再继续。如果同名分支已经存在，先确认它是你要用的分支，再用 <code>git switch feature/login</code> 切过去。打开 <code>note.txt</code>（没有就新建），加一行“登录笔记”并保存。</p>
+            <div class="terminal" data-io="transcript" data-example="push-prepare-commit"><div class="code-title">把刚写的笔记提交到功能分支</div><pre tabindex="0" aria-label="把刚写的笔记提交到功能分支"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git add -- note.txt &amp;&amp; git commit -m &quot;补充登录笔记&quot;</span></code></pre></div>
+            </div></details>
+            <div class="terminal" data-io="transcript" data-example="push-inspect"><div class="code-title">先看：当前分支、远端地址、最近的提交</div><pre tabindex="0" aria-label="先看：当前分支、远端地址、最近的提交"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git status --short --branch</span>
 <span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git remote -v</span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git fetch origin</span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git log --oneline --left-right HEAD...origin/main</span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git push -u origin HEAD</span></code></pre></div>
-            <p>
-              <code>HEAD</code> 指当前分支顶端；此处推到远端同名分支。<code
-                >-u</code
-              >
-              为成功推送的分支记录上游关联，以后
-              <code>git status</code>
-              能显示相对上游的领先／落后。计数只基于本地保存的远程跟踪引用，先
-              fetch 才能判断最新状态。
-            </p>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git log -1 --oneline</span></code></pre></div>
+            <p><strong>看完输出，再决定推不推。</strong>第一行应以 <code>## feature/login</code> 开头；<code>origin</code> 标着 <code>(push)</code> 的地址应是你的练习仓库；最近的提交应是你刚做的那次。如果显示 <code>main</code>、地址不对，或提交不是你要发的那次，就停在这里。</p>
+            <div class="terminal" data-io="transcript" data-example="push-execute"><div class="code-title">确认后：只推送 feature/login</div><pre tabindex="0" aria-label="确认后：只推送 feature/login"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git push -u origin feature/login</span></code></pre></div>
+            <p>这条命令把本地 <code>feature/login</code> 推到远端同名分支，远端 <code>main</code> 不会跟着变。<code>-u</code> 为本地分支记住上游；以后看 <code>git status</code> 就能知道它比上游多或少几个提交。想看远端的最新进展，先用 <code>git fetch origin</code> 更新本地记录。</p>
             <p>
               如果远端已有同名分支而推送被拒，比较的应是
               <code>origin/feature/login</code>，不能只比较
@@ -2487,7 +2478,7 @@
               rebase；完成冲突处理与验证后重新推送。
             </p>
             <details>
-              <summary>已发布的个人分支做了 rebase，怎样更新远端？</summary>
+              <summary>进阶选读 · 已发布的个人分支做了 rebase，怎样更新远端？</summary>
               <div class="details-body">
                 <p>
                   先确认这条分支允许改写，而且没有同事依赖旧历史。<code
@@ -2582,7 +2573,7 @@
                 <div class="details-body"><p>新提交会记录<strong>新署名</strong>，推送仍会因<strong>没有写权限</strong>而失败。<code>user.name</code> 决定提交里写的名字；服务器用登录身份和仓库权限决定能不能写入。这是两件事。</p></div>
               </details>
             </div>
-            <h3 id="topic-8">merge 与 rebase：用同一个分叉看差别</h3>
+            <h3 id="topic-8">进阶选读 · merge 与 rebase：用同一个分叉看差别</h3>
             <div class="terminal-view" data-io="graph"><div class="code-title"><span class="io-label">提交关系图</span> 字母是提交，线表示它们的关系</div><pre tabindex="0" aria-label="提交关系图：字母是提交，线表示它们的关系"><code><span class="out">A──B──C       main</span>
 <span class="out">   └──D──E    feature</span></code></pre></div>
             <p>
@@ -2838,26 +2829,26 @@ A──B──C        main
                 应该是 v2，<code>cat note.txt</code> 应该是 v3。这里特意用
                 <code>--soft</code>，练习移动书签，不丢工作区内容。
               </p>
-              <div class="terminal" data-io="transcript" data-example="rescue-move"><div class="code-title">先保存第三版，再把练习分支向后移一步</div><pre tabindex="0" aria-label="先保存第三版，再把练习分支向后移一步"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> drill/reflog</span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git add</span> -- note.txt</span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;练习：留下第三版&quot;</span></span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git reset</span> <span class="flag">--soft</span> <span class="ref">HEAD~1</span></span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git log</span> -1 <span class="flag">--oneline</span></span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git reflog</span> -4</span></span></code></pre></div>
+              <div class="terminal" data-io="transcript" data-example="rescue-start"><div class="code-title">只在临时仓库里：新建练习分支</div><pre tabindex="0" aria-label="只在临时仓库里：新建练习分支"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git switch -c drill/reflog</span></code></pre></div>
+              <p>看到切换成功的提示再保存第三版。如果提示分支已存在或切换失败，先停下，别在当前分支上接着做。</p>
+              <div class="terminal" data-io="transcript" data-example="rescue-save"><div class="code-title">把第三版记成一次提交</div><pre tabindex="0" aria-label="把第三版记成一次提交"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git add -- note.txt &amp;&amp; git commit -m &quot;练习：留下第三版&quot;</span></code></pre></div>
+              <div class="terminal" data-io="transcript" data-example="rescue-before"><div class="code-title">回退前：看看自己站在哪个分支、哪个提交</div><pre tabindex="0" aria-label="回退前：看看自己站在哪个分支、哪个提交"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git branch --show-current</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>drill/reflog</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git log -1 --oneline</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git show HEAD:note.txt</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>v3</span></code></pre></div>
+              <p>分支名应是 <code>drill/reflog</code>，最新提交的说明应是“练习：留下第三版”，文件内容应是 <code>v3</code>。三项都对，再让练习分支退回一条提交。</p>
+              <div class="terminal" data-io="transcript" data-example="rescue-move"><div class="code-title">只移动练习分支，保留暂存区和工作区</div><pre tabindex="0" aria-label="只移动练习分支，保留暂存区和工作区"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git reset --soft HEAD~1</span></code></pre></div>
+              <div class="terminal" data-io="transcript" data-example="rescue-after"><div class="code-title">回退后：去哪里找第三版？</div><pre tabindex="0" aria-label="回退后：去哪里找第三版？"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git log -1 --oneline</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git reflog -4</span></code></pre></div>
+              <p><code>log</code> 顶端现在是“记录第二版”。在 <code>reflog</code> 中找到“练习：留下第三版”；如果回退后没有再移动过 HEAD，它通常是 <code>HEAD@{1}</code>。如果位置不同，接下来两处都用刚查到的实际提交号。</p>
+              <div class="terminal" data-io="transcript" data-example="rescue-check"><div class="code-title">核对候选提交的说明和改动</div><pre tabindex="0" aria-label="核对候选提交的说明和改动"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git show --stat &#x27;HEAD@{1}&#x27;</span></code></pre></div>
+              <p>看到“练习：留下第三版”和 <code>note.txt</code>，再给这个提交起名。新建救援分支不会切换当前分支。</p>
+              <div class="terminal" data-io="transcript" data-example="rescue-name"><div class="code-title">给核对过的第三版起名</div><pre tabindex="0" aria-label="给核对过的第三版起名"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git branch rescue-note &#x27;HEAD@{1}&#x27;</span></code></pre></div>
+              <div class="terminal" data-io="transcript" data-example="rescue-read"><div class="code-title">比较救援分支与当前分支里的文件</div><pre tabindex="0" aria-label="比较救援分支与当前分支里的文件"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git show rescue-note:note.txt</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git show HEAD:note.txt</span></code></pre></div>
               <p>
-                <code>log</code> 的顶端现在是“记录第二版”，但
-                <code>reflog</code>
-                里仍有“练习：留下第三版”。如果中间没有执行其他移动 HEAD
-                的操作，它应当位于
-                <code>HEAD@{1}</code
-                >。<strong>先核对提交说明</strong>；若位置不同，就把下面的定位符换成刚看到的实际提交号。不要照抄别人的序号。
-              </p>
-              <div class="terminal" data-io="transcript" data-example="rescue-check"><div class="code-title">核对后建一个救援分支 · 无需再次 reset</div><pre tabindex="0" aria-label="核对后建一个救援分支 · 无需再次 reset"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git show</span> <span class="flag">--stat</span> <span class="str">&#x27;HEAD@{1}&#x27;</span></span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git branch</span> rescue-note <span class="str">&#x27;HEAD@{1}&#x27;</span></span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git show</span> rescue-note:note.txt</span></span>
-<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git show</span> <span class="ref">HEAD</span>:note.txt</span></span></code></pre></div>
-              <p>
-                后两行应依次输出
+                这两行应依次输出
                 <strong>v3、v2</strong
                 >。现在旧提交有了自己的名字，练习分支仍在第二版。找回提交与“立刻把整个工作目录退回去”是两件事。
               </p>
@@ -2911,11 +2902,15 @@ A──B──C        main
                 >；有冲突时先确认正在 merge、rebase 还是 cherry-pick。
               </li>
               <li>
-                <strong>保存未提交内容：</strong>另存重要文件或记录 patch；<code
-                  >git diff</code
-                >
-                不包含未跟踪文件，也不能只凭一份普通文本 patch
-                保证二进制内容完整。
+                <strong>保住还没提交的内容：</strong>把重要文件复制到仓库外，打开副本看看。新建但还没执行过 <code>git add</code> 的文件（如 <code>ideas.txt</code>），以及重要的图片等二进制文件，都直接复制原文件。
+                <p>还记得 <code>note.txt</code> 吗？版本区的当前提交是 v1，暂存区是 v2，工作区是 v3。直接复制文件拿到的是 v3。如果还想保住当时准备提交的 v2，就要把已经暂存和后来又改的内容分开记。</p>
+                <details><summary>救援时，怎样把这两段修改分别存下来？</summary><div class="details-body">
+                <p>把 <code>diff</code> 显示的改动存成文件，就叫“补丁”。它记录从哪一版改到了哪一版。下面的例子要保住暂存区和工作区各自的修改；平时提交、推送不用做这一步。</p>
+                <p>从仓库顶层开始，在仓库旁边新建一个空文件夹 <code>git-rescue</code>。已有同名备份就另取名字，并相应改掉下面的路径。</p>
+                <div class="terminal" data-io="transcript" data-example="rescue-backup"><div class="code-title">分别保存已暂存和未暂存的修改</div><pre tabindex="0" aria-label="分别保存已暂存和未暂存的修改"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git diff --staged --binary --output=../git-rescue/staged.patch</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git diff --binary --output=../git-rescue/unstaged.patch</span></code></pre></div>
+                <p><code>staged.patch</code> 记的是 v1 → v2，即执行 <code>git add</code> 时选中的修改；<code>unstaged.patch</code> 记的是 v2 → v3，即暂存后又改的内容。如果暂存后没再编辑，后者可以是空的。<code>--binary</code> 让 Git 也记录已跟踪二进制文件的内容差异。两份补丁都不含从未暂存的 <code>ideas.txt</code>，它靠前面另存的原文件保住。</p>
+                </div></details>
               </li>
               <li>
                 <strong>寻找有提交的版本：</strong>查本地
@@ -3230,33 +3225,12 @@ A──B──C        main
               <h2 id="path-title">学习路径与资料</h2>
               <span class="serial" aria-hidden="true">/ READING PATH</span>
             </div>
-            <p class="layer-sub">
-              每一步都有一个能自己验证的问题。能答出来，再往下走。
-            </p>
+            <p class="layer-sub">第一次读按<a href="#first-read">首页的三步</a>走。之后想弄懂哪件事，就从下面挑一项。</p>
             <ol class="route">
-              <li>
-                <strong>第一次：预测提交。</strong>做
-                <a href="#lab">v1 / v2 / v3 实验</a>，不看答案说出两条 diff
-                分别比较谁。试着解释：工作区已经是 v3，为什么新提交里是 v2？提交之后，还能从哪里读到 v1？
-              </li>
-              <li>
-                <strong>第二次：读出快照。</strong>先从
-                <code>git cat-file -p HEAD</code> 找到 tree，再用
-                <code>git ls-tree HEAD</code> 找到文件的
-                blob。比较两次提交里没改过的文件：它们的编号是否相同？
-              </li>
-              <li>
-                <strong>合作前：看一眼分叉。</strong>读
-                <a href="#l3">远程与合并</a>，在纸上画出本地 main、origin/main
-                和服务器 main。想象同事推送一次、你再 fetch
-                一次：每一步哪个名字会动？
-              </li>
-              <li>
-                <strong>最后：恢复一次，不覆盖现场。</strong>做
-                <a href="#rescue-lab">救援分支练习</a
-                >，亲手验证两个分支能同时指向不同版本。回到真实项目后，先用
-                status、diff、log 这类只读命令确认，再选择会写入的操作。
-              </li>
+              <li><strong>复习提交：</strong>回到<a href="#lab">v1 / v2 / v3 实验</a>。工作区明明是 v3，为什么一提交，版本区里记下的是 v2？</li>
+              <li><strong>选读对象存储：</strong>去看<a href="#topic-2">提交怎样保存快照</a>。比较两次提交里没改过的文件：它们的 blob 编号是否相同？</li>
+              <li><strong>复习协作：</strong>画出本地 main、origin/main 和服务器上的 main。在<a href="#l3">远程与合并</a>一章核对：同事推送、你再 fetch，这三个名字各在哪一步变化？</li>
+              <li><strong>练习救援：</strong>试着<a href="#rescue-lab">找回第三版</a>。你能保留它，又让眼前的练习分支留在第二版吗？</li>
             </ol>
             <div class="note">
               <span class="tag">遇到没见过的命令，问三句</span
