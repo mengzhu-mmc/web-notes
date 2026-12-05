@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#17191f" />
     <meta
       name="description"
-      content="从同一个文件的三个版本开始，理解 Git 的暂存、快照、分支和救援。含可离线跟做的实验。"
+      content="从工作区、暂存区、版本区入手，用同一个文件理解当前版本、快照、分支和救援。含可离线跟做的实验。"
     />
     <title>Git 学习手册 · 从心智模型到进阶救援</title>
     <style>
@@ -482,7 +482,8 @@
       .status-code {
         white-space: pre;
       }
-      .terminal {
+      .terminal,
+      .terminal-view {
         position: relative;
         border-left: 2px solid var(--line);
         margin: 20px 0;
@@ -495,9 +496,36 @@
         font-size: 12px;
         line-height: 1.6;
       }
+      .io-label { display: inline-block; font-weight: 700; font-size: 0.95em; margin-inline-end: .5em; color: var(--bright); }
+      .terminal[data-io="transcript"] { border-left: 3px solid var(--blue); }
+      .terminal-view { border-left: 3px dashed var(--line); background: var(--surface); }
+      /* 行首图标与练习图例 */
+      .io-in { --sign-ink: var(--blue); --sign-paper: var(--tree-bg); }
+      .io-out { --sign-ink: var(--success); --sign-paper: var(--surface); }
+      .io-note { --sign-ink: var(--quiet); --sign-paper: transparent; }
+      .io-glyph {
+        display: inline-grid; place-items: center; vertical-align: -.08em;
+        inline-size: 1.16em; block-size: 1.16em; border-radius: .23em;
+        font: 700 1em/1 var(--mono); color: var(--sign-ink); background: var(--sign-paper);
+      }
+      .io-mark { display: inline-block; width: 1.9em; user-select: none; }
+      .io-mark + span:not([data-command-text]) { color: var(--fg); }
+      .io-key { display: inline-flex; align-items: center; gap: .32em; white-space: nowrap; color: var(--fg); }
+      .io-title-keys { display: flex; flex-wrap: wrap; align-items: center; gap: .25em 1.1em; }
+      .io-legend-tip { color: var(--quiet); }
+      @media print {
+        .io-glyph { color: currentColor; background: transparent; }
+      }
+      .terminal[data-io="transcript"] { margin: 14px 0; }
+      .terminal[data-io="transcript"] .code-title { min-height: 0; }
+      .terminal[data-io="transcript"] pre { padding: 9px 16px 12px; }
+      .copy-fallback { width: calc(100% - 32px); margin: 0 16px 12px; font-family: var(--mono); }
+      @media print { .copy-fallback { display: none; } }
+      .io-legend { display: flex; flex-wrap: wrap; align-items: center; gap: .2em 1.1em;
+        color: var(--soft); font: 500 var(--text-sm)/1.8 var(--body); margin: .5em 0; }
       .terminal.has-copy .code-title {
-        padding-right: 84px;
-        min-height: 48px;
+        padding-right: 104px;
+        min-height: 44px;
       }
       pre {
         font: 13px/1.85 var(--mono);
@@ -1040,6 +1068,11 @@
           font-size: 13px;
         }
       }
+      @media screen and (max-width: 360px) {
+        #status-columns .terminal { margin-inline: -6px; }
+        #status-columns .terminal pre { padding-inline: 6px; font-size: 12px; }
+        #status-columns .io-mark { width: 1.5em; }
+      }
       @media (prefers-reduced-motion: reduce) {
         html {
           scroll-behavior: auto;
@@ -1164,7 +1197,7 @@
         }
       }
     </style>
-  </head>
+        </head>
   <body id="top">
     <a href="#l1" class="skip">跳到正文</a>
     <div class="topbar">
@@ -1213,7 +1246,7 @@
           </nav>
         </details>
         <div class="sidebar-links">
-          <a href="#lab">暂存区实验</a><a href="#remote-push">第一次推送</a
+          <a href="#topic-1">工作区、暂存区、版本区</a><a href="#lab">暂存区实验</a><a href="#remote-push">第一次推送</a
           ><a href="#rescue-lab">找回提交</a
           ><a href="#self-check">复习与自测</a>
         </div>
@@ -1266,7 +1299,7 @@
                 </p>
                 <div class="reader-entry">
                   <a href="#lab">从实验开始</a><a href="#undo">查询撤销操作</a
-                  ><a href="#base">打开命令速查</a>
+                  ><a href="#base">打开命令速查</a><a href="#prediction-index">按小节找验收题</a>
                 </div>
                 <noscript>
                   <p class="answer-note">
@@ -1326,7 +1359,7 @@
                     <text x="178" y="65" fill="var(--inverse)">C</text>
                   </g>
                 </svg>
-                <figcaption>分支名是书签，提交记得自己的上一版。</figcaption>
+                <figcaption>A、B、C 都是版本区里的提交。HEAD 经由分支 main 指向 C，C 就是当前提交。</figcaption>
               </figure>
             </div>
             <div class="hero-meta">
@@ -1343,22 +1376,20 @@
               <span class="serial" aria-hidden="true">/ MODEL</span>
             </div>
             <p class="layer-sub">
-              从同一个文件的三个版本入手，再顺着一个提交，找到 Git
-              真正保存的内容。
+              先分清工作区、暂存区、版本区，再看同一个文件在三个地方各是什么内容。每节末尾都有一道预测题：先写下接下来会发生什么、为什么，再展开答案。
             </p>
-            <h3 id="topic-1">同一个文件，可以同时有三种内容</h3>
+            <h3 id="topic-1">工作区、暂存区、版本区：当前版本在哪儿？</h3>
             <p>
-              把工作区想成桌上的草稿，把暂存区想成准备交出的定稿，把
-              <code>HEAD</code> 指向的提交想成上一次交出的版本。<strong
-                >保存文件只改草稿；<code>git add</code>
-                选中的是此刻的内容，不是让 Git 以后一直盯着这个文件。</strong
-              >
+              你在<strong>工作区</strong>改文件；执行 <code>git add</code>，就把选中的内容记到<strong>暂存区</strong>；执行普通的 <code>git commit</code>，Git 就按暂存区的内容创建一次提交，存进<strong>版本区</strong>。暂存之后再编辑，后改的内容仍只在工作区。
+            </p>
+            <p>
+              <strong>版本区</strong>是本地仓库保存提交历史的地方。它可以保存很多次提交；<code>HEAD</code> 指到的那一次叫<strong>当前提交</strong>，那次提交记录的项目快照就是这里说的<strong>当前版本</strong>。所以，问“内容存在哪里”，答“版本区”；问“现在拿哪一版作比较”，答“当前提交里的那一版”。
             </p>
             <figure>
               <div
                 class="flow"
                 role="img"
-                aria-label="add 将工作区内容写入暂存区；普通 commit 用暂存区生成提交。restore 默认从暂存区覆盖工作区；restore --staged 默认从 HEAD 恢复暂存区。"
+                aria-label="工作区、暂存区、版本区。add 把选中的工作区内容记入暂存区；普通 commit 把暂存区的快照记为版本区里的一次新提交。对指定文件，restore 默认从暂存区恢复工作区；restore --staged 默认从版本区的当前提交恢复暂存区。"
               >
                 <div class="place" style="--t: var(--blue)">
                   <b>工作区</b><small>编辑器里这一版</small>
@@ -1380,18 +1411,26 @@
                   >
                 </div>
                 <div class="place" style="--t: var(--violet)">
-                  <b>当前提交</b><small>HEAD 指向的快照</small>
+                  <b>版本区</b><small>保存提交历史<br />HEAD 指向当前提交</small>
                 </div>
               </div>
               <figcaption>
-                图 01 ·
-                箭头表示“用哪一版更新哪里”，不是把原件搬走。图中省略了命令前的
-                git 和文件名。
+                图 01 · 顺着箭头看：add 选内容，commit 记版本。反向读右侧箭头时，restore --staged 默认取版本区里的当前版本来恢复该文件的暂存内容。
               </figcaption>
             </figure>
             <p>
-              教材常把这称为“三棵树”。严格说，右边是<strong>某次提交对应的文件树</strong>，不是整个版本库。版本库还保存旧快照、分支名等信息。中间的暂存区也不是另一个文件夹：它是一份索引，记录路径、文件模式以及对应内容的编号。
+              如果读到 Git 教材里的<strong>“三棵树”</strong>，它说的是三份可对照的内容：工作区里的文件、暂存区（索引）准备好的快照，以及版本区<strong>当前提交</strong>的文件树。比如版本区里有 A、B、C 三次提交，切回 B 后，当前版本就是 B 的快照；C 仍在版本区里。“当前”说的是你正看哪一版，不一定是最新的那一版。
             </p>
+            <div class="question" id="predict-topic-1" data-prediction-for="topic-1">
+              <span class="tag">逐节验收 01 · 保存文件和暂存有什么不同</span>
+              <h4><code>note.txt</code> 在三个区里的标题原本都是“草稿”。你在编辑器里改成“定稿”并保存。此时哪里是“定稿”？再执行 <code>git add note.txt</code> 后，哪个区才跟着变？</h4>
+              <label for="answer-predict-topic-1">我的预测和理由</label>
+              <textarea id="answer-predict-topic-1" data-answer="predict-topic-1" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-1"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>刚保存时，只有工作区里的 <code>note.txt</code> 写着“定稿”。<code>git add note.txt</code> 把这一版记入暂存区，于是工作区和暂存区都是“定稿”。版本区的当前提交仍是“草稿”，因为还没创建新提交。</p></div>
+              </details>
+            </div>
             <h3 id="lab">动手：再改一次，Git 会提交哪一版？</h3>
             <div class="lab">
               <h4>① 准备一个只用于练习的仓库</h4>
@@ -1400,67 +1439,74 @@
                 2.28
                 或更新版本）。第一行会进入新建的临时目录并初始化仓库；看到成功提示再继续。姓名、邮箱只写入练习仓库，不改全局设置。
               </p>
-              <div class="terminal" data-example="lab-start">
-                <div class="code-title">建仓 · 先记住 v1</div>
-                <pre
-                  tabindex="0"
-                  aria-label="建仓 · 先记住 v1"
-                ><code><span class="cmd">lab=$(<span class="verb">mktemp</span> <span class="flag">-d</span>) &amp;&amp; <span class="verb">cd</span> <span class="str">&quot;$lab&quot;</span> &amp;&amp; <span class="verb">git init</span> <span class="flag">-b</span> main</span>
-<span class="cmd"><span class="verb">git config</span> <span class="flag">--local</span> user.name <span class="str">&quot;Git Learner&quot;</span></span>
-<span class="cmd"><span class="verb">git config</span> <span class="flag">--local</span> user.email <span class="str">&quot;learner@example.invalid&quot;</span></span>
-<span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v1\n&#x27;</span> &gt; note.txt</span>
-<span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;unchanged\n&#x27;</span> &gt; keep.txt</span>
-<span class="cmd"><span class="verb">git add</span> -- note.txt keep.txt</span>
-<span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;记录第一版&quot;</span></span></code></pre>
-              </div>
+              <p class="io-legend"><span class="io-key io-in"><span class="io-glyph" aria-hidden="true">❯</span>输入命令</span><span class="io-key io-out"><span class="io-glyph" aria-hidden="true">↳</span>查看输出</span><span class="io-key io-note"><span class="io-glyph" aria-hidden="true">·</span>旁注</span><span class="io-legend-tip">行首图标不用输入。</span></p>
+<div class="terminal" data-io="transcript" data-example="lab-start"><div class="code-title">建仓，记住 v1</div><pre tabindex="0" aria-label="建仓，记住 v1"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd">lab=$(<span class="verb">mktemp</span> <span class="flag">-d</span>) &amp;&amp; <span class="verb">cd</span> <span class="str">&quot;$lab&quot;</span> &amp;&amp; <span class="verb">git init</span> <span class="flag">-b</span> main</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git config</span> <span class="flag">--local</span> user.name <span class="str">&quot;Git Learner&quot;</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git config</span> <span class="flag">--local</span> user.email <span class="str">&quot;learner@example.invalid&quot;</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v1\n&#x27;</span> &gt; note.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;unchanged\n&#x27;</span> &gt; keep.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git add</span> -- note.txt keep.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;记录第一版&quot;</span></span></span></code></pre></div>
               <h4>② 暂存 v2，再把桌上的草稿改成 v3</h4>
-              <div class="terminal" data-example="lab-edit">
-                <div class="code-title">先操作，再预测</div>
-                <pre
-                  tabindex="0"
-                  aria-label="先操作，再预测"
-                ><code><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v2\n&#x27;</span> &gt; note.txt</span>
-<span class="cmd"><span class="verb">git add</span> -- note.txt</span>
-<span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v3\n&#x27;</span> &gt; note.txt</span>
-<span class="cmd"><span class="verb">git status</span> <span class="flag">--short</span></span>
-<span class="cmd"><span class="verb">git diff</span> <span class="flag">--staged</span> -- note.txt</span>
-<span class="cmd"><span class="verb">git diff</span> -- note.txt</span></code></pre>
-              </div>
+              <div class="terminal" data-io="transcript" data-example="lab-edit"><div class="code-title">先暂存 v2，再把工作区改成 v3</div><pre tabindex="0" aria-label="先暂存 v2，再把工作区改成 v3"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">printf &#x27;v2\n&#x27; &gt; note.txt</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git add -- note.txt</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">printf &#x27;v3\n&#x27; &gt; note.txt</span></code></pre></div>
               <p>
                 此时先别再
                 <code>add</code
-                >。把这三份内容念一遍：上次交的是哪一版？准备交的是哪一版？编辑器里又是哪一版？
+                >。按三个区读一遍 <code>note.txt</code>：工作区里刚写的是哪一版？暂存区准备交的是哪一版？版本区的当前提交里又是哪一版？这里的 v1、v2、v3 是文件里写的文字，不是提交编号。
               </p>
+              <div id="status-columns"><div class="terminal" data-io="transcript"><div class="code-title io-title-keys"><span class="sr-only">查看 note.txt 的状态：</span><span class="io-key io-in"><span class="io-glyph" aria-hidden="true">❯</span>输入命令</span><span class="io-key io-out"><span class="io-glyph" aria-hidden="true">↳</span>查看输出</span></div><pre tabindex="0" aria-label="查看 note.txt 的状态"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git status --short -- note.txt</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>MM note.txt</span></code></pre></div></div>
+              <p>输出里的 <code>note.txt</code> 是文件名。文件名前有两个状态栏，各占一个字符。这里两栏都是 M。M 是 <code>modified</code> 的缩写，意思是“有修改”。</p>
+              <ul>
+                <li><strong>左边的 M：有修改已经暂存。</strong>版本区的当前提交里，文件内容是 v1。你把它改成 v2 并执行 <code>git add</code>，暂存区里就有了准备提交的 v2。用 <code>git diff --staged</code> 能看到 v1 到 v2 的改动。</li>
+                <li><strong>右边的 M：还有修改没暂存。</strong>你又把工作区里的文件从 v2 改成 v3，这回没再执行 <code>git add</code>。暂存区还是 v2。用 <code>git diff</code> 能看到 v2 到 v3 的改动。</li>
+              </ul>
+              <p>下面两条命令可以分别核对左栏和右栏。输出中，以减号开头的是旧内容，以加号开头的是新内容；实际输出还有文件名和行号，这里只摘出变化的两行。</p>
+<div class="terminal" data-io="transcript"><div class="code-title">两条 diff 分别比较哪两版（输出节选）</div><pre tabindex="0" aria-label="两条 diff 分别比较哪两版（输出节选）"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git diff --staged -- note.txt</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>-v1</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>+v2</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git diff -- note.txt</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>-v2</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>+v3</span></code></pre></div>
+<p>所以，如果现在直接提交，<strong>这次交的是 v2</strong>。你在编辑器里看到的 v3，还留在工作区。</p>
               <details>
-                <summary>对答案：为什么会出现两个 M？</summary>
-                <div class="details-body">
-                  <p>
-                    <code>MM note.txt</code> 不是保存了两次。左边的 M
-                    表示<strong>暂存区不同于 HEAD</strong>（v1 → v2），右边的 M
-                    表示<strong>工作区又不同于暂存区</strong>（v2 →
-                    v3）。所以两条 diff 都有输出，看的却不是同一段修改。
-                  </p>
-                </div>
+                <summary>换个情况：如果再执行一次 git add，两栏会怎么变？</summary>
+                <div class="details-body"><p>先预测，不用实际操作。再暂存一次，暂存区就会更新成 v3，和工作区相同，右栏变成空格；版本区的当前提交仍是 v1，所以左栏还是 M。此时普通提交才会把 v3 记入版本区。</p></div>
               </details>
               <h4>③ 提交，然后分别读两份内容</h4>
-              <div class="terminal" data-example="lab-commit">
-                <div class="code-title">验证 · 只提交已暂存的内容</div>
-                <pre
-                  tabindex="0"
-                  aria-label="验证 · 只提交已暂存的内容"
-                ><code><span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;记录第二版&quot;</span></span>
-<span class="cmd"><span class="verb">git show</span> <span class="ref">HEAD</span>:note.txt</span>
-<span class="cmd"><span class="verb">cat</span> note.txt</span>
-<span class="cmd"><span class="verb">git status</span> <span class="flag">--short</span></span></code></pre>
+              <div class="terminal" data-io="transcript" data-example="lab-commit"><div class="code-title">提交后，分别读版本区、工作区和文件状态</div><pre tabindex="0" aria-label="提交后，分别读版本区、工作区和文件状态"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git commit -m &quot;记录第二版&quot;</span>
+<span class="io-mark io-note" title="练习旁注"><span class="io-glyph" aria-hidden="true">·</span><span class="sr-only">说明：</span></span><span>提交成功会显示摘要，提交编号因仓库而异，这里省略。</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git show HEAD:note.txt</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>v2</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">cat note.txt</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span>v3</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git status --short</span>
+<span class="io-mark io-out" title="终端返回的结果"><span class="io-glyph" aria-hidden="true">↳</span><span class="sr-only">输出：</span></span><span> M note.txt</span></code></pre></div>
+              <p>对照提交前后，工作区仍是 v3，暂存区仍是 v2；变的是版本区的当前提交：</p>
+              <div class="table-wrap">
+                <table class="wide" aria-label="普通提交前后，note.txt 在三个区里的内容">
+                  <thead><tr><th scope="col">时刻</th><th scope="col">工作区</th><th scope="col">暂存区</th><th scope="col">版本区</th></tr></thead>
+                  <tbody>
+                    <tr><td data-label="时刻"><span class="cell">提交前</span></td><td data-label="工作区"><span class="cell">v3</span></td><td data-label="暂存区"><span class="cell">v2</span></td><td data-label="版本区"><span class="cell">当前提交里是 <strong>v1</strong></span></td></tr>
+                    <tr><td data-label="时刻"><span class="cell">普通提交后</span></td><td data-label="工作区"><span class="cell">v3</span></td><td data-label="暂存区"><span class="cell">v2</span></td><td data-label="版本区"><span class="cell">当前提交里是 <strong>v2</strong>，上一条提交里仍是 v1</span></td></tr>
+                  </tbody>
+                </table>
               </div>
               <p>
-                你会依次读到 <strong>v2、v3</strong>。最后的状态是
-                <code class="status-code"> M note.txt</code>（M
-                前有空格）：暂存区已和新提交一致，v3
-                仍只在工作区。把这个临时目录留着，<a href="#rescue-lab"
-                  >救援练习</a
-                >会用到它。
+                v1 去哪儿了？用 <code>git show HEAD~1:note.txt</code> 读上一条提交，就会看到 <strong>v1</strong>。版本区多了一次提交，旧提交没有被覆盖。此时 <code>git status --short</code> 显示 <code class="status-code"> M note.txt</code>（M 前有空格）：暂存区与当前提交一致，工作区还有未暂存的修改。保留这个临时目录，后面的<a href="#rescue-lab">救援练习</a>会用到它。
               </p>
+            </div>
+            <div class="question" id="predict-lab" data-prediction-for="lab">
+              <span class="tag">逐节验收 02 · 把工作区改回原样再提交</span>
+              <h4><code>note.txt</code> 在版本区的当前提交里是 v1。你把它改成 v2 并暂存，随后又在编辑器里改回 v1，保存后没再暂存。现在执行普通的 <code>git commit</code>：提交里是哪一版？重新打开文件又是哪一版？</h4>
+              <label for="answer-predict-lab">我的预测和理由</label>
+              <textarea id="answer-predict-lab" data-answer="predict-lab" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-lab"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>提交里是 <strong>v2</strong>，重新打开文件看到的是 <strong>v1</strong>。普通提交读取暂存区，里面是上次 <code>git add</code> 选中的 v2。把工作区改回 v1 并没有撤销那次暂存，提交也不会用 v2 覆盖工作区。</p></div>
+              </details>
             </div>
             <h3 id="topic-2">一份完整快照，为什么不用把项目复制一遍？</h3>
             <p>
@@ -1794,19 +1840,11 @@
             <details>
               <summary>亲手拆开第二次提交：我能看见这些编号吗？</summary>
               <div class="details-body">
-                <div class="terminal" data-example="lab-objects">
-                  <div class="code-title">
-                    接着上面的仓库运行 · 都是读取操作
-                  </div>
-                  <pre
-                    tabindex="0"
-                    aria-label="接着上面的仓库运行 · 都是读取操作"
-                  ><code><span class="cmd"><span class="verb">git cat-file</span> <span class="flag">-p</span> <span class="ref">HEAD</span></span>
-<span class="cmd"><span class="verb">git ls-tree</span> <span class="ref">HEAD</span></span>
-<span class="cmd"><span class="verb">git cat-file</span> <span class="flag">-p</span> <span class="ref">HEAD</span>:note.txt</span>
-<span class="cmd"><span class="verb">git ls-files</span> <span class="flag">--stage</span> -- note.txt</span>
-<span class="cmd"><span class="verb">git rev-parse</span> <span class="ref">HEAD~1</span>:keep.txt <span class="ref">HEAD</span>:keep.txt</span></code></pre>
-                </div>
+                <div class="terminal" data-io="transcript" data-example="lab-objects"><div class="code-title">接着上面的仓库运行 · 都是读取操作</div><pre tabindex="0" aria-label="接着上面的仓库运行 · 都是读取操作"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git cat-file</span> <span class="flag">-p</span> <span class="ref">HEAD</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git ls-tree</span> <span class="ref">HEAD</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git cat-file</span> <span class="flag">-p</span> <span class="ref">HEAD</span>:note.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git ls-files</span> <span class="flag">--stage</span> -- note.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git rev-parse</span> <span class="ref">HEAD~1</span>:keep.txt <span class="ref">HEAD</span>:keep.txt</span></span></code></pre></div>
                 <p>
                   第一条的 <code>tree</code> 行指向目录，<code>parent</code>
                   行指向上一提交。第二条把目录摊开；第三条顺着文件名读到
@@ -1827,16 +1865,8 @@
                   blob 编号。提交则不同：父提交编号也在 commit
                   对象里，这就是为什么重放同一改动，也可能得到不同的提交编号。
                 </p>
-                <div class="terminal" data-example="lab-hash">
-                  <div class="code-title">
-                    不写入对象库，也能预测 blob 的编号
-                  </div>
-                  <pre
-                    tabindex="0"
-                    aria-label="不写入对象库，也能预测 blob 的编号"
-                  ><code><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v2\n&#x27;</span> | <span class="verb">git hash-object</span> <span class="flag">--stdin</span></span>
-<span class="cmd"><span class="verb">git rev-parse</span> <span class="ref">HEAD</span>:note.txt</span></code></pre>
-                </div>
+                <div class="terminal" data-io="transcript" data-example="lab-hash"><div class="code-title">不写入对象库，也能预测 blob 的编号</div><pre tabindex="0" aria-label="不写入对象库，也能预测 blob 的编号"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">printf</span> <span class="str">&#x27;v2\n&#x27;</span> | <span class="verb">git hash-object</span> <span class="flag">--stdin</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git rev-parse</span> <span class="ref">HEAD</span>:note.txt</span></span></code></pre></div>
                 <p>
                   在本练习里，两行输出应该完全相同。第一行只根据标准输入的三个字节（v、2、换行）算编号；第二行从当前提交里查编号。如果去掉换行，内容已经不同，结果就不会一样。
                 </p>
@@ -1853,11 +1883,21 @@
               里，不在 blob 里。<code>git diff -M</code>
               比较前后两棵树，按内容的相似程度推断改名；如果改名时还大幅重写，结果可能显示为删除旧文件、新增新文件。
             </p>
+            <div class="question" id="predict-topic-2" data-prediction-for="topic-2">
+              <span class="tag">逐节验收 03 · 两个文件名会不会存两份内容</span>
+              <h4>版本区已保存 <code>a.txt</code>。你原样复制出 <code>b.txt</code>，内容连最后的换行都一样，把它暂存并提交。新快照里有几个文件名？它们对应几个不同的内容对象？</h4>
+              <label for="answer-predict-topic-2">我的预测和理由</label>
+              <textarea id="answer-predict-topic-2" data-answer="predict-topic-2" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-2"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>有 <strong>两个文件名，一个内容对象</strong>。目录里分别有 <code>a.txt</code> 和 <code>b.txt</code> 两项；文件名字记在目录里，内容对象的编号取决于文件的字节，所以两项指向同一份内容。</p></div>
+              </details>
+            </div>
             <h3 id="topic-3">分支和 HEAD：能移动的，是书签</h3>
             <p>
               在练习仓库里，<code>git symbolic-ref --short HEAD</code> 会显示
               <code>main</code>，<code>git rev-parse --short HEAD</code>
-              会显示提交的编号。前者回答“在哪个分支”，后者回答“这个位置具体是哪次提交”。通常是
+              会显示提交的编号。前者回答“在哪个分支”，后者回答“版本区里的哪一次提交是当前提交”。通常是
               <strong>HEAD → 分支名 → 提交 → 根目录</strong
               >；顺着提交的父链接还能回到更早的提交。分叉再合并后，历史是图，不是一条链。
             </p>
@@ -1868,6 +1908,16 @@
               HEAD”。如果在这里做出了想保留的提交，离开前用
               <code>git switch -c keep-work</code> 给它一个分支名。
             </p>
+            <div class="question" id="predict-topic-3" data-prediction-for="topic-3">
+              <span class="tag">逐节验收 04 · 切回分支后，刚做的提交在哪儿</span>
+              <h4><code>main</code> 和 <code>trial</code> 起初都指向提交 A。你在 <code>trial</code> 上做了提交 B，工作区干净，再切回 <code>main</code>。现在的当前提交是 A 还是 B？还能从哪里找到 B？</h4>
+              <label for="answer-predict-topic-3">我的预测和理由</label>
+              <textarea id="answer-predict-topic-3" data-answer="predict-topic-3" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-3"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>当前提交是 <strong>A</strong>。切回后，<code>HEAD</code> 经由 <code>main</code> 指向 A。B 仍在版本区，<code>trial</code> 这个分支名还指向它。切换分支改变了当前看的版本，没有删掉 B。</p></div>
+              </details>
+            </div>
             <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
           </section>
           <section class="layer" id="l2" aria-labelledby="l2-title">
@@ -1899,7 +1949,7 @@
                     </td>
                     <td data-label="怎么读">
                       <span class="cell"
-                        >HEAD → 暂存区。提交前看这里，而不是只看编辑器。</span
+                        >版本区的当前提交（HEAD）→ 暂存区。在实验第②步，它显示 v1 → v2。</span
                       >
                     </td>
                   </tr>
@@ -1912,7 +1962,7 @@
                     </td>
                     <td data-label="怎么读">
                       <span class="cell"
-                        >暂存区 → 工作区。默认不会展示未跟踪文件的内容；用
+                        >暂存区 → 工作区。在实验第②步，它显示 v2 → v3。默认不会展示未跟踪文件的内容；用
                         <code>git status --short</code> 看
                         <code>??</code>。</span
                       >
@@ -1927,8 +1977,7 @@
                     </td>
                     <td data-label="怎么读">
                       <span class="cell"
-                        >HEAD →
-                        工作区。它显示净结果，两次相反的改动可能抵消；不能用它判断是否暂存。</span
+                        >版本区的当前提交（HEAD）→ 工作区。在实验第②步，它显示 v1 → v3；只看净差异，分不出哪一段已暂存。</span
                       >
                     </td>
                   </tr>
@@ -1954,7 +2003,7 @@
                   </tr>
                   <tr>
                     <td data-label="想知道什么">
-                      <span class="cell">上次提交到底改了什么？</span>
+                      <span class="cell">当前提交到底改了什么？</span>
                     </td>
                     <td data-label="命令">
                       <span class="cell"><code>git show</code></span>
@@ -1995,15 +2044,9 @@
                   为例，路径、行号和提交要换成项目里的实际值。<code>-S</code>
                   搜的是某段文本的出现次数何时改变，不只是“哪些提交碰过这个文件”。
                 </p>
-                <div class="terminal">
-                  <div class="code-title">把搜索范围缩小</div>
-                  <pre
-                    tabindex="0"
-                    aria-label="把搜索范围缩小"
-                  ><code><span class="cmd"><span class="verb">git blame</span> <span class="flag">-L</span> 10,20 -- src/app.js</span>  <span class="comment"># 只看这些行</span>
-<span class="cmd"><span class="verb">git blame</span> <span class="flag">-w</span> <span class="flag">-e</span> -- src/app.js</span>  <span class="comment"># 忽略空白差异，显示邮箱</span>
-<span class="cmd"><span class="verb">git log</span> <span class="flag">-S</span><span class="str">&#x27;oldName&#x27;</span> -- src/app.js</span>  <span class="comment"># 这个词何时引入或移除？</span></code></pre>
-                </div>
+                <div class="terminal" data-io="transcript"><div class="code-title">把搜索范围缩小</div><pre tabindex="0" aria-label="把搜索范围缩小"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git blame</span> <span class="flag">-L</span> 10,20 -- src/app.js</span></span><span class="comment">  # 只看这些行</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git blame</span> <span class="flag">-w</span> <span class="flag">-e</span> -- src/app.js</span></span><span class="comment">  # 忽略空白差异，显示邮箱</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git log</span> <span class="flag">-S</span><span class="str">&#x27;oldName&#x27;</span> -- src/app.js</span></span><span class="comment">  # 这个词何时引入或移除？</span></code></pre></div>
                 <p>
                   若已知一次纯格式化提交，可用
                   <code>git blame --ignore-rev 提交号 -- src/app.js</code>
@@ -2018,6 +2061,16 @@
                 </p>
               </div>
             </details>
+            <div class="question" id="predict-topic-4" data-prediction-for="topic-4">
+              <span class="tag">逐节验收 05 · 两条 diff 各会列出哪个文件</span>
+              <h4><code>a.txt</code> 和 <code>b.txt</code> 都是已提交过的文件。你修改并保存了两者，只暂存 <code>a.txt</code>，之后没再改。哪一个会出现在 <code>git diff --name-only</code> 里？加上 <code>--staged</code> 后呢？</h4>
+              <label for="answer-predict-topic-4">我的预测和理由</label>
+              <textarea id="answer-predict-topic-4" data-answer="predict-topic-4" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-4"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>不加 <code>--staged</code> 只列 <strong><code>b.txt</code></strong>：它的工作区和暂存区不同。加上后只列 <strong><code>a.txt</code></strong>：它的暂存区和版本区的当前提交不同。<code>--name-only</code> 只让输出显示文件名，不改变比较对象。</p></div>
+              </details>
+            </div>
             <h3 id="ranges">两个点、三个点：先看前面是 log 还是 diff</h3>
             <p>
               <code>log</code> 选择一组提交，<code>diff</code>
@@ -2112,6 +2165,16 @@
               <a href="https://git-scm.com/docs/gitrevisions">提交集合与范围</a
               >。PR 平台如何展示 diff，还要看它的比较策略。
             </p>
+            <div class="question" id="predict-ranges" data-prediction-for="ranges">
+              <span class="tag">逐节验收 06 · 交换三个点左右的分支</span>
+              <h4><code>main</code> 和 <code>feature</code> 从 A 分开。之后 <code>main</code> 只改了说明文件，<code>feature</code> 只改了登录文件，两边还没合并。<code>git diff --name-only main...feature</code> 会列哪一个？交换两个分支名后呢？</h4>
+              <label for="answer-predict-ranges">我的预测和理由</label>
+              <textarea id="answer-predict-ranges" data-answer="predict-ranges" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-ranges"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>先列<strong>登录文件</strong>；交换后列<strong>说明文件</strong>。对于 <code>git diff</code>，三个点比较的是“共同祖先 A → 右边的分支”。右边从 <code>feature</code> 换成 <code>main</code>，比较的终点也就换了。</p></div>
+              </details>
+            </div>
             <h3 id="topic-5">提交：只交这次想说明的修改</h3>
             <p>
               如果同一个文件里既修了错误又改了排版，<code>git add -p</code>
@@ -2127,19 +2190,23 @@
               <code>git commit --amend</code
               >。这不是原地修改旧提交：分支会改指向替代提交，内容或元数据改变时编号也变。已经共享的历史，追加一次修正更稳妥。
             </p>
-            <h3 id="topic-6">分支：建书签、换书签、合并书签指向的历史</h3>
-            <div class="terminal">
-              <div class="code-title">日常分支流程 · 在自己的功能分支工作</div>
-              <pre
-                tabindex="0"
-                aria-label="日常分支流程 · 在自己的功能分支工作"
-              ><code><span class="cmd"><span class="verb">git branch</span></span>  <span class="comment"># 列出本地分支，星号是当前位置</span>
-<span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> feature/login</span>  <span class="comment"># 从当前位置新建并切换</span>
-<span class="comment"># 在这个分支上编辑、暂存并提交后，再回主分支</span>
-<span class="cmd"><span class="verb">git switch</span> main</span>
-<span class="cmd"><span class="verb">git merge</span> feature/login</span>  <span class="comment"># 把功能分支整合进当前分支 main</span>
-<span class="cmd"><span class="verb">git branch</span> <span class="flag">-d</span> feature/login</span>  <span class="comment"># 已整合后再删除分支名</span></code></pre>
+            <div class="question" id="predict-topic-5" data-prediction-for="topic-5">
+              <span class="tag">逐节验收 07 · 同一文件只暂存一处修改</span>
+              <h4>同一文件有两处互不相连的修改：修了空标题，又加宽了按钮。你用 <code>git add -p</code> 只选了修标题那一块，然后普通提交。新版本里的按钮变宽了吗？编辑器里呢？</h4>
+              <label for="answer-predict-topic-5">我的预测和理由</label>
+              <textarea id="answer-predict-topic-5" data-answer="predict-topic-5" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-5"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>新版本里的按钮<strong>没变宽</strong>，编辑器里<strong>已经变宽</strong>。这次只把标题修复放进暂存区，普通提交记录的也只有这处修改。按钮的改动还在工作区，下次仍可单独暂存。</p></div>
+              </details>
             </div>
+            <h3 id="topic-6">分支：建书签、换书签、合并书签指向的历史</h3>
+            <div class="terminal" data-io="transcript" data-copy="off"><div class="code-title">日常分支流程 · 在自己的功能分支工作</div><pre tabindex="0" aria-label="日常分支流程 · 在自己的功能分支工作"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git branch</span></span></span><span class="comment">  # 列出本地分支，星号是当前位置</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> feature/login</span></span><span class="comment">  # 从当前位置新建并切换</span>
+<span class="io-mark io-note" title="练习旁注"><span class="io-glyph" aria-hidden="true">·</span><span class="sr-only">说明：</span></span><span>在这个分支上编辑、暂存并提交后，再回主分支</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git switch</span> main</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git merge</span> feature/login</span></span><span class="comment">  # 把功能分支整合进当前分支 main</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git branch</span> <span class="flag">-d</span> feature/login</span></span><span class="comment">  # 已整合后再删除分支名</span></code></pre></div>
             <p>
               旧教程的
               <code>checkout</code>
@@ -2148,10 +2215,19 @@
               <code>restore</code
               >。删除一个已合并的分支名，不会删除已被主分支包含的提交。
             </p>
+            <div class="question" id="predict-topic-6" data-prediction-for="topic-6">
+              <span class="tag">逐节验收 08 · 删掉已合并的分支名</span>
+              <h4><code>main</code> 已用普通合并纳入 <code>feature</code> 上新增按钮的提交。你正处于 <code>main</code>，成功执行 <code>git branch -d feature</code>。重新打开 <code>main</code> 上的页面，按钮还在吗？<code>feature</code> 这个本地分支名呢？</h4>
+              <label for="answer-predict-topic-6">我的预测和理由</label>
+              <textarea id="answer-predict-topic-6" data-answer="predict-topic-6" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-6"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p><strong>按钮还在，本地分支名没了。</strong> 那次提交已经是 <code>main</code> 历史的一部分。删掉 <code>feature</code> 只是拿掉一个指向提交的名字，不会撤销已经合入 <code>main</code> 的修改。</p></div>
+              </details>
+            </div>
             <h3 id="undo">撤销之前：先选你真正想保留的那一版</h3>
             <p>
-              回到实验第②步，假设当前提交是 v1、暂存区是 v2、工作区是
-              v3。下面<strong>每行都从这个相同起点独立推演</strong>，不是让你依次执行。命令里的两个短横线
+              回到实验第②步：<code>note.txt</code> 在工作区是 v3，在暂存区是 v2，在版本区的当前提交（<code>HEAD</code>）里是 v1。下面<strong>每行都从这个相同起点独立推演</strong>，不是让你依次执行。命令里的两个短横线
               <code>--</code> 表示：从这里往后都是文件路径，不是选项或分支名。
             </p>
             <div class="table-wrap">
@@ -2159,9 +2235,9 @@
                 <thead>
                   <tr>
                     <th scope="col">命令</th>
-                    <th scope="col">当前提交</th>
-                    <th scope="col">暂存区</th>
                     <th scope="col">工作区</th>
+                    <th scope="col">暂存区</th>
+                    <th scope="col">版本区（当前提交）</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2171,14 +2247,14 @@
                         ><code>git restore --staged -- note.txt</code></span
                       >
                     </td>
-                    <td data-label="当前提交">
-                      <span class="cell">v1，不动</span>
+                    <td data-label="工作区">
+                      <span class="cell">v3，保留</span>
                     </td>
                     <td data-label="暂存区">
                       <span class="cell">v1，取自 HEAD</span>
                     </td>
-                    <td data-label="工作区">
-                      <span class="cell">v3，保留</span>
+                    <td data-label="版本区（当前提交）">
+                      <span class="cell">v1，不动</span>
                     </td>
                   </tr>
                   <tr>
@@ -2187,14 +2263,14 @@
                         ><code>git restore -- note.txt</code></span
                       >
                     </td>
-                    <td data-label="当前提交">
-                      <span class="cell">v1，不动</span>
+                    <td data-label="工作区">
+                      <span class="cell">v2，覆盖 v3</span>
                     </td>
                     <td data-label="暂存区">
                       <span class="cell">v2，不动</span>
                     </td>
-                    <td data-label="工作区">
-                      <span class="cell">v2，覆盖 v3</span>
+                    <td data-label="版本区（当前提交）">
+                      <span class="cell">v1，不动</span>
                     </td>
                   </tr>
                   <tr>
@@ -2205,14 +2281,14 @@
                         ></span
                       >
                     </td>
-                    <td data-label="当前提交">
-                      <span class="cell">v1，不动</span>
+                    <td data-label="工作区">
+                      <span class="cell">v1，覆盖 v3</span>
                     </td>
                     <td data-label="暂存区">
                       <span class="cell">v2，不动</span>
                     </td>
-                    <td data-label="工作区">
-                      <span class="cell">v1，覆盖 v3</span>
+                    <td data-label="版本区（当前提交）">
+                      <span class="cell">v1，不动</span>
                     </td>
                   </tr>
                 </tbody>
@@ -2229,16 +2305,16 @@
             <p>
               下面假设当前在分支上、至少有两次提交，目标是父提交
               <code>HEAD~1</code
-              >。表中说的“保留”是保持命令执行前的内容，而不是从旧版本重新取一份。
+              >。三个命令都会移动版本区里的当前分支，让父提交成为当前提交；区别在于暂存区和工作区是否跟着恢复。表中“保留”指保持命令执行前的内容。
             </p>
             <div class="table-wrap">
               <table class="wide" aria-label="三种整分支 reset">
                 <thead>
                   <tr>
                     <th scope="col">命令</th>
-                    <th scope="col">分支指针</th>
-                    <th scope="col">暂存区</th>
                     <th scope="col">工作区</th>
+                    <th scope="col">暂存区</th>
+                    <th scope="col">版本区（分支指针）</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -2248,14 +2324,14 @@
                         ><code>git reset --soft HEAD~1</code></span
                       >
                     </td>
-                    <td data-label="分支指针">
-                      <span class="cell">移到父提交</span>
+                    <td data-label="工作区">
+                      <span class="cell">原样保留</span>
                     </td>
                     <td data-label="暂存区">
                       <span class="cell">原样保留</span>
                     </td>
-                    <td data-label="工作区">
-                      <span class="cell">原样保留</span>
+                    <td data-label="版本区（分支指针）">
+                      <span class="cell">移到父提交</span>
                     </td>
                   </tr>
                   <tr>
@@ -2264,14 +2340,14 @@
                         ><code>git reset --mixed HEAD~1</code></span
                       >
                     </td>
-                    <td data-label="分支指针">
-                      <span class="cell">移到父提交</span>
+                    <td data-label="工作区">
+                      <span class="cell">原样保留</span>
                     </td>
                     <td data-label="暂存区">
                       <span class="cell">匹配父提交</span>
                     </td>
-                    <td data-label="工作区">
-                      <span class="cell">原样保留</span>
+                    <td data-label="版本区（分支指针）">
+                      <span class="cell">移到父提交</span>
                     </td>
                   </tr>
                   <tr>
@@ -2280,16 +2356,16 @@
                         ><code>git reset --hard HEAD~1</code></span
                       >
                     </td>
-                    <td data-label="分支指针">
-                      <span class="cell">移到父提交</span>
-                    </td>
-                    <td data-label="暂存区">
-                      <span class="cell">匹配父提交</span>
-                    </td>
                     <td data-label="工作区">
                       <span class="cell"
                         >已跟踪路径匹配目标；未提交改动可能丢失</span
                       >
+                    </td>
+                    <td data-label="暂存区">
+                      <span class="cell">匹配父提交</span>
+                    </td>
+                    <td data-label="版本区（分支指针）">
+                      <span class="cell">移到父提交</span>
                     </td>
                   </tr>
                 </tbody>
@@ -2311,6 +2387,16 @@
               >
               还可能删除妨碍写入目标路径的未跟踪文件，不是清理工作目录的通用命令。
             </div>
+            <div class="question" id="predict-undo" data-prediction-for="undo">
+              <span class="tag">逐节验收 09 · 两条恢复命令连用</span>
+              <h4>只做纸上预测：<code>note.txt</code> 在版本区的当前提交里是 v1，暂存区是 v2，工作区是 v3。先运行 <code>git restore --staged -- note.txt</code>，再运行 <code>git restore -- note.txt</code>。第二步结束后，工作区是哪一版？</h4>
+              <label for="answer-predict-undo">我的预测和理由</label>
+              <textarea id="answer-predict-undo" data-answer="predict-undo" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-undo"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>工作区最后是 <strong>v1</strong>。第一步从当前提交取 v1 放到暂存区，工作区暂时仍是 v3。第二步从<strong>此刻的暂存区</strong>取内容，才把工作区覆盖成 v1。只执行第一步会保留 v3，两步连用则不会。</p></div>
+              </details>
+            </div>
             <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
           </section>
           <section class="layer" id="l3" aria-labelledby="l3-title">
@@ -2331,17 +2417,9 @@
               >断网也能看它，因为它指向的是本地已有的对象。<code>origin</code>
               只是远程仓库的常用别名。
             </p>
-            <div class="terminal">
-              <div class="code-title">
-                先取回，再决定是否整合 · 假设使用 origin 和 main
-              </div>
-              <pre
-                tabindex="0"
-                aria-label="先取回，再决定是否整合 · 假设使用 origin 和 main"
-              ><code><span class="cmd"><span class="verb">git fetch</span> origin</span>  <span class="comment"># 常规配置下更新 origin/*，不改当前分支或工作区</span>
-<span class="cmd"><span class="verb">git log</span> <span class="flag">--oneline</span> <span class="ref">HEAD</span>..origin/main</span>  <span class="comment"># 对方有、当前分支还没有的提交</span>
-<span class="cmd"><span class="verb">git log</span> <span class="flag">--oneline</span> origin/main..<span class="ref">HEAD</span></span>  <span class="comment"># 当前分支有、对方还没有的提交</span></code></pre>
-            </div>
+            <div class="terminal" data-io="transcript"><div class="code-title">先取回，再决定是否整合 · 假设使用 origin 和 main</div><pre tabindex="0" aria-label="先取回，再决定是否整合 · 假设使用 origin 和 main"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git fetch</span> origin</span></span><span class="comment">  # 常规配置下更新 origin/*，不改当前分支或工作区</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git log</span> <span class="flag">--oneline</span> <span class="ref">HEAD</span>..origin/main</span></span><span class="comment">  # 对方有、当前分支还没有的提交</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git log</span> <span class="flag">--oneline</span> origin/main..<span class="ref">HEAD</span></span></span><span class="comment">  # 当前分支有、对方还没有的提交</span></code></pre></div>
             <p>
               假设昨天三者都指向 A，今天同事把服务器推到了 B。你
               <code>fetch</code> 之后，本地的 <code>origin/main</code> 到了
@@ -2366,9 +2444,19 @@
               >。被提示“非快进”时，常见原因是对方已有你没包含的提交。先 fetch
               看两边，再决定怎么整合，不要把强推当作重试按钮。
             </p>
+            <div class="question" id="predict-topic-7" data-prediction-for="topic-7">
+              <span class="tag">逐节验收 10 · 远端又往前走了一次</span>
+              <h4>本地 <code>main</code> 停在 A。上次 <code>fetch</code> 时，你的 <code>origin/main</code> 记下了 B。之后同事在服务器上又推了 C。你还没联网，此时查看 <code>origin/main</code> 会看到 B 还是 C？下一次成功 <code>fetch</code> 后，本地 <code>main</code> 又在哪儿？</h4>
+              <label for="answer-predict-topic-7">我的预测和理由</label>
+              <textarea id="answer-predict-topic-7" data-answer="predict-topic-7" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-7"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>未联网时看到 <strong>B</strong>：<code>origin/main</code> 是上次取回时保存在本地的记录。按常规配置再次 <code>fetch</code> 后，这个记录更新到 <strong>C</strong>；你自己的 <code>main</code> 仍在 <strong>A</strong>，工作区也不会因此更新。</p></div>
+              </details>
+            </div>
             <h3 id="remote-push">第一次推送：把“提交、上传、合并”拆开理解</h3>
             <p>
-              <code>commit</code> 只在本地记版本；<code>push</code>
+              <code>commit</code> 把新提交记在你本地的版本区；<code>push</code>
               才把对象和分支更新发到服务器；把功能分支推上去，不代表它已经进入
               <code>main</code>。最后一步通常通过 PR 评审合并。
             </p>
@@ -2377,18 +2465,12 @@
               <code>origin</code>，默认分支是 <code>main</code>。若项目使用
               <code>master</code>，应使用仓库的实际名称。
             </p>
-            <div class="terminal">
-              <div class="code-title">推送前先核对目标</div>
-              <pre
-                tabindex="0"
-                aria-label="推送前先核对目标"
-              ><code>git status --short --branch
-git branch -vv
-git remote -v
-git fetch origin
-git log --oneline --left-right HEAD...origin/main
-git push -u origin HEAD</code></pre>
-            </div>
+            <div class="terminal" data-io="transcript"><div class="code-title">推送前先核对目标</div><pre tabindex="0" aria-label="推送前先核对目标"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git status --short --branch</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git branch -vv</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git remote -v</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git fetch origin</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git log --oneline --left-right HEAD...origin/main</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git push -u origin HEAD</span></code></pre></div>
             <p>
               <code>HEAD</code> 指当前分支顶端；此处推到远端同名分支。<code
                 >-u</code
@@ -2420,25 +2502,29 @@ git push -u origin HEAD</code></pre>
                   fetch
                   可能更新这个参考点，削弱保护。要把检查固定在刚审阅的位置，可在本地改写之前记录期望值：
                 </p>
-                <div class="terminal">
-                  <div class="code-title">仅用于明确允许改写的个人分支</div>
-                  <pre
-                    tabindex="0"
-                    aria-label="仅用于明确允许改写的个人分支"
-                  ><code># 假设当前分支就是 feature/login，且远端已存在该分支
-git fetch origin
-expected=$(git rev-parse refs/remotes/origin/feature/login)
-git log --oneline --left-right HEAD...origin/feature/login
-# 先审阅并整合应保留的远端提交，再完成自己的历史改写
-# 此后保持 expected 不变；确认改写正确后才执行下一行
-git push --force-with-lease=&quot;refs/heads/feature/login:$expected&quot; origin HEAD:refs/heads/feature/login</code></pre>
-                </div>
+                <div class="terminal" data-io="transcript" data-copy="off"><div class="code-title">仅用于明确允许改写的个人分支</div><pre tabindex="0" aria-label="仅用于明确允许改写的个人分支"><code><span class="io-mark io-note" title="练习旁注"><span class="io-glyph" aria-hidden="true">·</span><span class="sr-only">说明：</span></span><span>假设当前分支就是 feature/login，且远端已存在该分支</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git fetch origin</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">expected=$(git rev-parse refs/remotes/origin/feature/login)</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git log --oneline --left-right HEAD...origin/feature/login</span>
+<span class="io-mark io-note" title="练习旁注"><span class="io-glyph" aria-hidden="true">·</span><span class="sr-only">说明：</span></span><span>先审阅并整合应保留的远端提交，再完成自己的历史改写</span>
+<span class="io-mark io-note" title="练习旁注"><span class="io-glyph" aria-hidden="true">·</span><span class="sr-only">说明：</span></span><span>此后保持 expected 不变；确认改写正确后才执行下一行</span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text="">git push --force-with-lease=&quot;refs/heads/feature/login:$expected&quot; origin HEAD:refs/heads/feature/login</span></code></pre></div>
                 <p>
                   若 lease
                   拒绝，说明远端不再等于期望值。回到比较步骤，不能简单重新赋值后强推。共享主分支和受保护分支按团队规则处理。
                 </p>
               </div>
             </details>
+            <div class="question" id="predict-remote-push" data-prediction-for="remote-push">
+              <span class="tag">逐节验收 11 · 推送功能分支后，同事能看到什么</span>
+              <h4>你把一个新按钮提交到了 <code>feature/login</code>，第一次推送该分支成功。还没人合并它。同事此时只更新自己的 <code>main</code>，会看到按钮吗？到服务器上看哪个分支才能找到它？</h4>
+              <label for="answer-predict-remote-push">我的预测和理由</label>
+              <textarea id="answer-predict-remote-push" data-answer="predict-remote-push" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-remote-push"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>更新 <code>main</code> <strong>看不到</strong>这次新增的按钮；服务器的 <strong><code>feature/login</code></strong> 分支上能找到它。推送让服务器收到了功能分支的提交，没有把这个提交合进 <code>main</code>。</p></div>
+              </details>
+            </div>
             <h3 id="authentication">身份配置与仓库认证，是两回事</h3>
             <p>
               <code>user.name</code> /
@@ -2486,17 +2572,19 @@ git push --force-with-lease=&quot;refs/heads/feature/login:$expected&quot; origi
                 >GitHub CLI 凭据存储</a
               >。
             </p>
-            <h3 id="topic-8">merge 与 rebase：用同一个分叉看差别</h3>
-            <div class="terminal">
-              <div class="code-title">
-                起点相同 · 字母代表提交，线表示亲缘关系
-              </div>
-              <pre
-                tabindex="0"
-                aria-label="起点相同 · 字母代表提交，线表示亲缘关系"
-              ><code><span class="out">A──B──C       main</span>
-<span class="out">   └──D──E    feature</span></code></pre>
+            <div class="question" id="predict-authentication" data-prediction-for="authentication">
+              <span class="tag">逐节验收 12 · 改了提交署名，推送权限会变吗</span>
+              <h4>你对一个仓库只有读取权限。你在本地改了 <code>user.name</code>，顺利创建了一个新提交，再向该仓库推送。新提交的署名会变吗？推送会因此成功吗？</h4>
+              <label for="answer-predict-authentication">我的预测和理由</label>
+              <textarea id="answer-predict-authentication" data-answer="predict-authentication" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-authentication"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>新提交会记录<strong>新署名</strong>，推送仍会因<strong>没有写权限</strong>而失败。<code>user.name</code> 决定提交里写的名字；服务器用登录身份和仓库权限决定能不能写入。这是两件事。</p></div>
+              </details>
             </div>
+            <h3 id="topic-8">merge 与 rebase：用同一个分叉看差别</h3>
+            <div class="terminal-view" data-io="graph"><div class="code-title"><span class="io-label">提交关系图</span> 字母是提交，线表示它们的关系</div><pre tabindex="0" aria-label="提交关系图：字母是提交，线表示它们的关系"><code><span class="out">A──B──C       main</span>
+<span class="out">   └──D──E    feature</span></code></pre></div>
             <p>
               <strong>快进</strong>是不分叉的特例：如果 <code>main</code> 仍停在
               B，合并 <code>feature</code> 时只需让 <code>main</code> 从 B 指到
@@ -2560,7 +2648,7 @@ git push --force-with-lease=&quot;refs/heads/feature/login:$expected&quot; origi
             </p>
             <div class="graph-pair">
               <figure>
-                <figcaption>merge：保留两条历史</figcaption>
+                <figcaption>提交关系图 · merge：保留两条历史</figcaption>
                 <pre aria-label="merge 后 M 同时以 C 和 E 为父提交">
 A──B──C────M   main
     ╲      ╱
@@ -2568,7 +2656,7 @@ A──B──C────M   main
                 >
               </figure>
               <figure>
-                <figcaption>rebase：重放后改变父提交</figcaption>
+                <figcaption>提交关系图 · rebase：重放后改变父提交</figcaption>
                 <pre aria-label="rebase 后 D 和 E 重放为 C 后面的 D撇和E撇">
 A──B──C        main
        ╲
@@ -2580,6 +2668,16 @@ A──B──C        main
               图中的线表示父子关系，不是文件复制。<code>merge --squash</code>
               又是另一种选择：把合并结果准备到暂存区，随后普通提交只有当前分支这一个父提交，不保留完整的合并亲缘关系。后续维护长期分支时要考虑这个差别。
             </p>
+            <div class="question" id="predict-topic-8" data-prediction-for="topic-8">
+              <span class="tag">逐节验收 13 · 变基以后，哪个分支前进</span>
+              <h4><code>main</code> 和 <code>feature</code> 从 B 分开，各新增了一次提交：<code>main</code> 上是 C，<code>feature</code> 上是 D，两次改了不同文件。你在 <code>feature</code> 上成功执行 <code>git rebase main</code>。此后 <code>main</code> 指向哪儿？<code>feature</code> 顶端还是原来那个 D 吗？</h4>
+              <label for="answer-predict-topic-8">我的预测和理由</label>
+              <textarea id="answer-predict-topic-8" data-answer="predict-topic-8" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-8"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p><code>main</code> <strong>仍指向 C</strong>。Git 把 D 的改动重新应用在 C 上，生成新的提交 D′，<code>feature</code> 改为指向 D′。虽然 D 的修改保留下来，新提交的父提交变了，所以编号也不同。</p></div>
+              </details>
+            </div>
             <h3 id="topic-9">冲突：Git 不是只拿两份文件比一比</h3>
             <p>
               普通三方合并会参考<strong>共同祖先、当前一侧和另一侧</strong>。还是上图，如果
@@ -2587,19 +2685,11 @@ A──B──C        main
               C。若 C 改为“发布”、E 却改为“审核”，Git
               不知道你想保留哪个业务含义，就停下来让你决定。
             </p>
-            <div class="terminal">
-              <div class="code-title">
-                普通 merge 的文本冲突 · 这是文件内容，不是命令
-              </div>
-              <pre
-                tabindex="0"
-                aria-label="普通 merge 的文本冲突 · 这是文件内容，不是命令"
-              ><code><span class="out">&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</span>
+            <div class="terminal-view" data-io="file"><div class="code-title"><span class="io-label">文件内容</span> 打开冲突文件会看到这样的文字，不用输入</div><pre tabindex="0" aria-label="文件内容：打开冲突文件会看到这样的文字，不用输入"><code><span class="out">&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD</span>
 <span class="out">标题：发布</span>
 <span class="out">=======</span>
 <span class="out">标题：审核</span>
-<span class="out">&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</span></code></pre>
-            </div>
+<span class="out">&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</span></code></pre></div>
             <p>
               先
               <code>git status</code>
@@ -2678,6 +2768,16 @@ A──B──C        main
               >
               不保证能还原你开始前的每个细节。
             </div>
+            <div class="question" id="predict-topic-9" data-prediction-for="topic-9">
+              <span class="tag">逐节验收 14 · 删掉冲突标记，是否已经解决</span>
+              <h4>一次普通合并只剩一个文本文件有冲突。你把内容改成最终想要的样子，删掉冲突标记并保存，没再运行任何命令。<code>git status</code> 还会把它列为未解决吗？如果接着 <code>git add</code> 这个文件，会立刻生成合并提交吗？</h4>
+              <label for="answer-predict-topic-9">我的预测和理由</label>
+              <textarea id="answer-predict-topic-9" data-answer="predict-topic-9" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-9"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>还会列为<strong>未解决</strong>：保存文件只改了工作区。<code>git add</code> 把最终内容记到暂存区，Git 这时才把该文件标成已解决，但<strong>还没有生成合并提交</strong>。确认内容后再用 <code>git merge --continue</code> 完成这次合并。</p></div>
+              </details>
+            </div>
             <h3 id="topic-10">团队流程：先理解一种，再认其他名字</h3>
             <ul>
               <li>
@@ -2694,6 +2794,16 @@ A──B──C        main
                 >把小修改频繁集成到主干，常配自动测试和功能开关。关键是缩短分叉时间，而不是禁止一切分支。
               </li>
             </ul>
+            <div class="question" id="predict-topic-10" data-prediction-for="topic-10">
+              <span class="tag">逐节验收 15 · 评审通过和代码合入是同一步吗</span>
+              <h4>团队从 <code>main</code> 部署，规定功能分支的合并请求（PR）必须获两人批准，再由负责人手动合并。第二个人刚刚批准，还没人点合并。现在从 <code>main</code> 部署，会带上这项新功能吗？</h4>
+              <label for="answer-predict-topic-10">我的预测和理由</label>
+              <textarea id="answer-predict-topic-10" data-answer="predict-topic-10" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-10"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p><strong>不会。</strong> 第二票满足了团队的评审条件，但没有把功能分支的提交合进 <code>main</code>。等负责人实际合并后，从更新过的 <code>main</code> 部署才会包含它。</p></div>
+              </details>
+            </div>
             <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
           </section>
           <section class="layer" id="l4" aria-labelledby="l4-title">
@@ -2728,20 +2838,12 @@ A──B──C        main
                 应该是 v2，<code>cat note.txt</code> 应该是 v3。这里特意用
                 <code>--soft</code>，练习移动书签，不丢工作区内容。
               </p>
-              <div class="terminal" data-example="rescue-move">
-                <div class="code-title">
-                  先保存第三版，再把练习分支向后移一步
-                </div>
-                <pre
-                  tabindex="0"
-                  aria-label="先保存第三版，再把练习分支向后移一步"
-                ><code><span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> drill/reflog</span>
-<span class="cmd"><span class="verb">git add</span> -- note.txt</span>
-<span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;练习：留下第三版&quot;</span></span>
-<span class="cmd"><span class="verb">git reset</span> <span class="flag">--soft</span> <span class="ref">HEAD~1</span></span>
-<span class="cmd"><span class="verb">git log</span> -1 <span class="flag">--oneline</span></span>
-<span class="cmd"><span class="verb">git reflog</span> -4</span></code></pre>
-              </div>
+              <div class="terminal" data-io="transcript" data-example="rescue-move"><div class="code-title">先保存第三版，再把练习分支向后移一步</div><pre tabindex="0" aria-label="先保存第三版，再把练习分支向后移一步"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git switch</span> <span class="flag">-c</span> drill/reflog</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git add</span> -- note.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git commit</span> <span class="flag">-m</span> <span class="str">&quot;练习：留下第三版&quot;</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git reset</span> <span class="flag">--soft</span> <span class="ref">HEAD~1</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git log</span> -1 <span class="flag">--oneline</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git reflog</span> -4</span></span></code></pre></div>
               <p>
                 <code>log</code> 的顶端现在是“记录第二版”，但
                 <code>reflog</code>
@@ -2750,18 +2852,10 @@ A──B──C        main
                 <code>HEAD@{1}</code
                 >。<strong>先核对提交说明</strong>；若位置不同，就把下面的定位符换成刚看到的实际提交号。不要照抄别人的序号。
               </p>
-              <div class="terminal" data-example="rescue-check">
-                <div class="code-title">
-                  核对后建一个救援分支 · 无需再次 reset
-                </div>
-                <pre
-                  tabindex="0"
-                  aria-label="核对后建一个救援分支 · 无需再次 reset"
-                ><code><span class="cmd"><span class="verb">git show</span> <span class="flag">--stat</span> <span class="str">&#x27;HEAD@{1}&#x27;</span></span>
-<span class="cmd"><span class="verb">git branch</span> rescue-note <span class="str">&#x27;HEAD@{1}&#x27;</span></span>
-<span class="cmd"><span class="verb">git show</span> rescue-note:note.txt</span>
-<span class="cmd"><span class="verb">git show</span> <span class="ref">HEAD</span>:note.txt</span></code></pre>
-              </div>
+              <div class="terminal" data-io="transcript" data-example="rescue-check"><div class="code-title">核对后建一个救援分支 · 无需再次 reset</div><pre tabindex="0" aria-label="核对后建一个救援分支 · 无需再次 reset"><code><span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git show</span> <span class="flag">--stat</span> <span class="str">&#x27;HEAD@{1}&#x27;</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git branch</span> rescue-note <span class="str">&#x27;HEAD@{1}&#x27;</span></span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git show</span> rescue-note:note.txt</span></span>
+<span class="io-mark io-in" title="你输入的命令"><span class="io-glyph" aria-hidden="true">❯</span><span class="sr-only">输入：</span></span><span data-command-text=""><span class="cmd"><span class="verb">git show</span> <span class="ref">HEAD</span>:note.txt</span></span></code></pre></div>
               <p>
                 后两行应依次输出
                 <strong>v3、v2</strong
@@ -2772,6 +2866,16 @@ A──B──C        main
               <span class="tag">reflog 不是备份</span>它属于本地仓库，不随 clone
               或 push
               同步，记录也会过期；没有引用保护的对象还可能被清理。它能帮你找旧提交的入口，不能重建只在编辑器或工作区出现过的字节。后一种情况优先查编辑器本地历史或系统备份。
+            </div>
+            <div class="question" id="predict-rescue-lab" data-prediction-for="rescue-lab">
+              <span class="tag">逐节验收 16 · 给找回的提交起名后，再做新提交</span>
+              <h4><code>main</code> 在 B。你通过 <code>reflog</code> 核对了要找回的旧提交 C，给 C 建了名为 <code>rescue-note</code> 的分支，但没切过去。接着你在当前分支上做了新提交 D。现在哪个分支指向 C，哪个分支指向 D？</h4>
+              <label for="answer-predict-rescue-lab">我的预测和理由</label>
+              <textarea id="answer-predict-rescue-lab" data-answer="predict-rescue-lab" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-rescue-lab"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p><strong><code>rescue-note</code> 指向 C，<code>main</code> 指向 D。</strong> 给 C 起一个分支名不会切换分支。下一次普通提交只推动当前分支 <code>main</code>，找回 C 的入口仍然保留。</p></div>
+              </details>
             </div>
             <h3 id="topic-11">定位回归：用 bisect 把排查范围减半</h3>
             <p>
@@ -2788,6 +2892,16 @@ A──B──C        main
               >。最后得到的是这项测试由好变坏的候选提交，仍需读代码确认原因。结束运行
               <code>git bisect reset</code>，回到开始时的位置。
             </p>
+            <div class="question" id="predict-topic-11" data-prediction-for="topic-11">
+              <span class="tag">逐节验收 17 · 二分排查下一步测谁</span>
+              <h4>五次提交按 A → B → C → D → E 排成一条线，故障只从好变坏过一次。已知 A 正常、E 有错，刚测完 C，也有同样的错。把 C 标为 <code>bad</code> 后，下一步该测 B 还是 D？</h4>
+              <label for="answer-predict-topic-11">我的预测和理由</label>
+              <textarea id="answer-predict-topic-11" data-answer="predict-topic-11" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-11"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>测 <strong>B</strong>。C 已经有错，第一次出错只可能是 B 或 C；D 在 C 之后，测它不能再缩小范围。若 B 正常，C 就是第一个出错的提交；若 B 也错，答案就是 B。</p></div>
+              </details>
+            </div>
             <h3 id="rescue-order">现场排查顺序：先留证，再恢复</h3>
             <ol>
               <li>
@@ -2819,6 +2933,16 @@ A──B──C        main
               可能成为不可达对象，不能依赖它代替备份。真正没有进入 Git
               的字节，应查编辑器历史或系统备份。
             </p>
+            <div class="question" id="predict-rescue-order" data-prediction-for="rescue-order">
+              <span class="tag">逐节验收 18 · 补丁能不能带走新文件</span>
+              <h4>你改了一个已跟踪文件，还新建了 <code>ideas.txt</code>，它从未暂存。你只把 <code>git diff</code> 的输出保存成补丁。假如原文件随后丢失，能靠这个补丁找回 <code>ideas.txt</code> 吗？如果它很重要，现在还该保存什么？</h4>
+              <label for="answer-predict-rescue-order">我的预测和理由</label>
+              <textarea id="answer-predict-rescue-order" data-answer="predict-rescue-order" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-rescue-order"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p><strong>不能。</strong> 普通 <code>git diff</code> 不输出未跟踪文件的内容，补丁里没有 <code>ideas.txt</code> 的文字。动手恢复之前，单独复制一份 <code>ideas.txt</code> 并确认能打开，才算保住了它。</p></div>
+              </details>
+            </div>
             <h3 id="topic-12">按现场选工具</h3>
             <div class="table-wrap">
               <table class="wide" aria-label="进阶工具按用途查">
@@ -2947,6 +3071,16 @@ A──B──C        main
                 </ul>
               </div>
             </details>
+            <div class="question" id="predict-topic-12" data-prediction-for="topic-12">
+              <span class="tag">逐节验收 19 · 把临时收起的改动拿回来，备份还在吗</span>
+              <h4>你把一个已跟踪文件的未暂存修改用 <code>git stash push</code> 临时收起。在干净的工作区执行 <code>git stash apply</code>，成功且没有冲突。重新打开文件会看到修改吗？<code>git stash list</code> 里还留着那条记录吗？</h4>
+              <label for="answer-predict-topic-12">我的预测和理由</label>
+              <textarea id="answer-predict-topic-12" data-answer="predict-topic-12" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-topic-12"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p><strong>修改会回来，那条记录也还在。</strong> <code>apply</code> 把收起的改动应用到工作区，不删除原来的条目。对比 <code>pop</code>：应用成功后，它还会移除那条记录。</p></div>
+              </details>
+            </div>
             <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
           </section>
           <section class="layer" id="base" aria-labelledby="base-title">
@@ -3078,6 +3212,16 @@ A──B──C        main
                 </tbody>
               </table>
             </div>
+            <div class="question" id="predict-base" data-prediction-for="base">
+              <span class="tag">逐节验收 20 · 撤销共享提交，历史会怎样</span>
+              <h4>共享分支最新的一次普通提交把超时从 3 秒改成 30 秒。工作区干净，你成功执行 <code>git revert HEAD</code>。新版本的超时是几秒？那条写着 30 秒的旧提交还在历史里吗？</h4>
+              <label for="answer-predict-base">我的预测和理由</label>
+              <textarea id="answer-predict-base" data-answer="predict-base" placeholder="我预测……，因为……"></textarea>
+              <div class="print-answer" data-print-answer="predict-base"></div>
+              <details><summary>核对预测：看结果和原因</summary>
+                <div class="details-body"><p>超时回到 <strong>3 秒</strong>，写着 30 秒的旧提交<strong>仍在历史里</strong>。<code>revert</code> 新建一次提交，内容正好抵消那次修改；它没有把共享分支上的旧提交删掉。</p></div>
+              </details>
+            </div>
             <div class="chapter-end"><a href="#toc">↑ 返回目录</a></div>
           </section>
           <section class="layer" id="path" aria-labelledby="path-title">
@@ -3093,7 +3237,7 @@ A──B──C        main
               <li>
                 <strong>第一次：预测提交。</strong>做
                 <a href="#lab">v1 / v2 / v3 实验</a>，不看答案说出两条 diff
-                分别比较谁。能解释“文件已经是 v3，提交却是 v2”，就掌握了暂存区。
+                分别比较谁。试着解释：工作区已经是 v3，为什么新提交里是 v2？提交之后，还能从哪里读到 v1？
               </li>
               <li>
                 <strong>第二次：读出快照。</strong>先从
@@ -3118,14 +3262,48 @@ A──B──C        main
               <span class="tag">遇到没见过的命令，问三句</span
               >它<strong>从哪里读</strong>？它<strong>往哪里写</strong>？<strong>我想保留的那一版</strong>，现在有没有提交或另一份备份？
             </div>
+            <div class="note" id="prediction-index">
+              <h4>逐节验收题目录</h4>
+              <p>按章选题。能说对下一步的结果，也能指出是哪一步造成的，就算通过。只猜中结果时，回到该节把理由补上。</p>
+              <details><summary>底层模型 · 4 题</summary><div class="details-body"><ol start="1">
+                <li><a href="#predict-topic-1">保存文件和暂存有什么不同</a></li>
+                <li><a href="#predict-lab">把工作区改回原样再提交</a></li>
+                <li><a href="#predict-topic-2">两个文件名会不会存两份内容</a></li>
+                <li><a href="#predict-topic-3">切回分支后，刚做的提交在哪儿</a></li>
+              </ol></div></details>
+              <details><summary>日常命令 · 5 题</summary><div class="details-body"><ol start="5">
+                <li><a href="#predict-topic-4">两条 diff 各会列出哪个文件</a></li>
+                <li><a href="#predict-ranges">交换三个点左右的分支</a></li>
+                <li><a href="#predict-topic-5">同一文件只暂存一处修改</a></li>
+                <li><a href="#predict-topic-6">删掉已合并的分支名</a></li>
+                <li><a href="#predict-undo">两条恢复命令连用</a></li>
+              </ol></div></details>
+              <details><summary>协作与远程 · 6 题</summary><div class="details-body"><ol start="10">
+                <li><a href="#predict-topic-7">远端又往前走了一次</a></li>
+                <li><a href="#predict-remote-push">推送功能分支后，同事能看到什么</a></li>
+                <li><a href="#predict-authentication">改了提交署名，推送权限会变吗</a></li>
+                <li><a href="#predict-topic-8">变基以后，哪个分支前进</a></li>
+                <li><a href="#predict-topic-9">删掉冲突标记，是否已经解决</a></li>
+                <li><a href="#predict-topic-10">评审通过和代码合入是同一步吗</a></li>
+              </ol></div></details>
+              <details><summary>进阶与救援 · 4 题</summary><div class="details-body"><ol start="16">
+                <li><a href="#predict-rescue-lab">给找回的提交起名后，再做新提交</a></li>
+                <li><a href="#predict-topic-11">二分排查下一步测谁</a></li>
+                <li><a href="#predict-rescue-order">补丁能不能带走新文件</a></li>
+                <li><a href="#predict-topic-12">把临时收起的改动拿回来，备份还在吗</a></li>
+              </ol></div></details>
+              <details><summary>易混命令对照 · 1 题</summary><div class="details-body"><ol start="20">
+                <li><a href="#predict-base">撤销共享提交，历史会怎样</a></li>
+              </ol></div></details>
+              <p class="answer-note">逐节预测和下面四道综合复习题的答案，都可以用本节末尾的“导出全部练习答案”一起保存。</p>
+            </div>
             <h3 id="self-check">先写自己的解释，再看参考答案</h3>
             <p class="answer-note" id="answer-storage">
               答案仅填写在当前页面；启用脚本后会尝试保存在当前浏览器。重要笔记请导出。
             </p>
             <div class="question">
               <h4>
-                HEAD 是 v1，暂存区是 v2，工作区是 v3。此刻 commit
-                会保存什么？两条 diff 各比较谁？
+                工作区里是 v3，暂存区里是 v2，版本区的当前提交里是 v1。两条 diff 各比较谁？执行普通 commit 后，哪一版成为当前版本，v1 又在哪里？
               </h4>
               <label for="answer-state">我的解释</label
               ><textarea
@@ -3138,8 +3316,7 @@ A──B──C        main
                 <summary>查看参考答案</summary>
                 <div class="details-body">
                   <p>
-                    保存 v2。git diff --staged 比较 HEAD 与暂存区（v1→v2）；git
-                    diff 比较暂存区与工作区（v2→v3）。
+                    提交前，<code>git diff</code> 比较暂存区与工作区（v2 → v3），<code>git diff --staged</code> 比较版本区的当前提交与暂存区（v1 → v2）。普通提交把 v2 记入新提交，HEAD 随当前分支指向它；v1 仍在上一次提交里，v3 仍只在工作区。
                   </p>
                 </div>
               </details>
@@ -3216,7 +3393,7 @@ A──B──C        main
               type="button"
               hidden
             >
-              导出复习答案
+              导出全部练习答案
             </button>
             <p class="status-message" id="answer-status" role="status"></p>
             <h3 id="topic-13">按问题查原文</h3>
@@ -3401,21 +3578,15 @@ A──B──C        main
         });
         // 关系图、冲突标记和需人工审阅的强推示例不提供整块复制。
         all(".terminal").forEach((block) => {
-          const code = block.querySelector("code");
-          if (
-            !code ||
-            code.textContent.includes("--force-with-lease") ||
-            code.textContent.includes("<<<<<<<") ||
-            block.querySelector(".code-title")?.textContent.includes("起点相同")
-          )
-            return;
+          const commandText = Array.from(block.querySelectorAll("[data-command-text]"), (line) => line.textContent).join("\n");
+          if (!commandText || block.dataset.copy === "off") return;
           const button = document.createElement("button");
           button.type = "button";
           button.className = "copy-button";
-          button.textContent = "复制";
+          button.textContent = "复制命令";
           button.setAttribute(
             "aria-label",
-            "复制示例：" +
+            "复制命令：" +
               (block.querySelector(".code-title")?.textContent || "命令"),
           );
           block.classList.add("has-copy");
@@ -3426,24 +3597,24 @@ A──B──C        main
             try {
               if (!navigator.clipboard?.writeText)
                 throw new Error("clipboard unavailable");
-              await navigator.clipboard.writeText(code.textContent);
+              await navigator.clipboard.writeText(commandText);
               button.textContent = "已复制";
               button.dataset.state = "success";
               $("#reader-status").textContent = "命令已复制。";
             } catch {
-              const selection = window.getSelection();
-              if (!selection) {
-                button.textContent = "请手动复制";
-                button.dataset.state = "error";
-                $("#reader-status").textContent =
-                  "浏览器未允许复制，请手动选择命令。";
-                return;
+              let field = block.querySelector(".copy-fallback");
+              if (!field) {
+                field = document.createElement("textarea");
+                field.className = "copy-fallback";
+                field.readOnly = true;
+                field.rows = Math.min(5, commandText.split("\n").length);
+                field.setAttribute("aria-label", "仅含命令，可手动复制");
+                field.value = commandText;
+                block.append(field);
+                field.addEventListener("blur", () => field.remove(), { once: true });
               }
-              const range = document.createRange();
-              range.selectNodeContents(code);
-              selection.removeAllRanges();
-              selection.addRange(range);
-              block.querySelector("pre").focus({ preventScroll: true });
+              field.focus({ preventScroll: true });
+              field.select();
               button.textContent = "已选中";
               button.dataset.state = "error";
               $("#reader-status").textContent =
@@ -3451,7 +3622,7 @@ A──B──C        main
             } finally {
               button.disabled = false;
               window.setTimeout(() => {
-                button.textContent = "复制";
+                button.textContent = "复制命令";
                 delete button.dataset.state;
               }, 2200);
             }
