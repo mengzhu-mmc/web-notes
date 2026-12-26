@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>S0摸底卷 · 数量关系15题技巧精讲</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --ink: #1c2330; --muted: #5b6472;
+    --line: #dfe3ea; --accent: #2456d6; --accent-soft: #e8eefc;
+    --ok: #1a7f4e; --ok-soft: #e3f4ec; --warn: #b3541e; --warn-soft: #fbeee6;
+    --skip: #6b7280; --skip-soft: #eef0f3; --gold: #8a6d1a; --gold-soft: #f7f0da;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161d; --card: #1a2029; --ink: #e6e9ef; --muted: #9aa4b2;
+      --line: #2b3340; --accent: #7aa2f7; --accent-soft: #22304a;
+      --ok: #5bc98f; --ok-soft: #1d3a2c; --warn: #e59b6a; --warn-soft: #3d2a1c;
+      --skip: #8b93a1; --skip-soft: #262c36; --gold: #d8b45a; --gold-soft: #37301a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.75 "Microsoft YaHei", "PingFang SC", sans-serif; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 28px 20px 64px; }
+  header h1 { font-size: 22px; margin: 0 0 6px; }
+  header .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; }
+  .scorebox { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+              padding: 16px 20px; margin-bottom: 20px; }
+  .scorebox b.n { font-size: 26px; color: var(--accent); }
+  .diag { margin-top: 8px; }
+  .diag li { margin: 4px 0; }
+  h2.sec { font-size: 17px; border-left: 4px solid var(--accent); padding-left: 10px;
+           margin: 34px 0 14px; }
+  table.map { width: 100%; border-collapse: collapse; background: var(--card);
+              border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+              font-size: 13.5px; }
+  table.map th, table.map td { border-bottom: 1px solid var(--line); padding: 7px 10px;
+              text-align: left; vertical-align: top; }
+  table.map th { background: var(--accent-soft); color: var(--ink); }
+  table.map tr:last-child td { border-bottom: none; }
+  td.c { text-align: center; white-space: nowrap; }
+  .ans { display: inline-block; min-width: 24px; text-align: center; font-weight: 700;
+         border-radius: 6px; padding: 1px 6px; background: var(--ok-soft); color: var(--ok); }
+  .tag { display: inline-block; font-size: 11.5px; border-radius: 5px; padding: 1px 7px;
+         background: var(--accent-soft); color: var(--accent); white-space: nowrap; }
+  .st { font-size: 11.5px; border-radius: 5px; padding: 1px 7px; white-space: nowrap; }
+  .st.ok { background: var(--ok-soft); color: var(--ok); }
+  .st.skip { background: var(--skip-soft); color: var(--skip); }
+  .qcard { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+           padding: 16px 20px; margin-bottom: 16px; }
+  .qhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .qnum { font-weight: 800; font-size: 15px; color: var(--accent); }
+  .stem { background: var(--skip-soft); border-radius: 8px; padding: 8px 12px;
+          font-size: 13.5px; color: var(--muted); margin-bottom: 10px; }
+  .block { margin: 8px 0; }
+  .block .bt { font-weight: 700; margin-bottom: 3px; }
+  .bt.fast { color: var(--ok); } .bt.trap { color: var(--warn); } .bt.model { color: var(--gold); }
+  .block ol, .block ul { margin: 3px 0 3px 22px; padding: 0; }
+  .block li { margin: 3px 0; }
+  .formula { font-family: Consolas, "Courier New", monospace; background: var(--accent-soft);
+             border-radius: 6px; padding: 0 6px; }
+  .advice { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+            padding: 16px 20px; }
+  .advice li { margin: 6px 0; }
+  .foot { color: var(--muted); font-size: 12px; margin-top: 30px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>S0 摸底自测卷 · 数量关系（31–45）技巧精讲</h1>
+  <div class="sub">题目来源：2025 河南省考真题（考生回忆版）｜ 生成于 2026-12-05 ｜ 配套试卷：10-真题_S0摸底自测卷.html</div>
+</header>
+
+<div class="scorebox">
+  本次作答：<b class="n">3 / 15</b>（31C ✓　32D ✓　33D ✓　34–45 未作答）
+  <div class="diag">
+  <b>诊断结论：</b>做对的 3 题恰好是"列方程硬算就能出"的题；空着的 12 题不是算力问题——每题都有一个<b>技巧撬点</b>（守恒、差分、比例、代入、枚举、公式桥），认出模型后普遍 40–90 秒可解。数量关系的提分路径是<b>先认题型、再套撬点</b>，而不是提高硬算速度。
+  <div class="diag" style="margin-top:10px">
+  <b>12.06 更新（对照田鹏《精讲精练·数量1/2》）：</b>33 题可用倍数特性法压缩到 30 秒（方程法降为备用）；32 题经复核确认<b>无倍数秒杀路径</b>、属必做慢档（40–60 秒），"1 分钟不一定解出"的判断成立；15 题重排为「必做 6 / 选做 6 / 放弃 3」三档，见文末对照表。
+  </div>
+  </div>
+</div>
+
+<h2 class="sec">一、答案与技巧地图（15 题总览）</h2>
+<table class="map">
+  <tr><th class="c">题号</th><th class="c">答案</th><th>题型</th><th>核心技巧</th><th>一句话撬点</th></tr>
+  <tr><td class="c">31</td><td class="c"><span class="ans">C</span></td><td><span class="tag">方程+约束</span></td><td>三元非负约束</td><td>组合人数 (13−x)/2 ≥ 0 给出上界</td></tr>
+  <tr><td class="c">32</td><td class="c"><span class="ans">D</span></td><td><span class="tag">方程组</span></td><td>同量异构</td><td>两种打包方式表达同一个 n</td></tr>
+  <tr><td class="c">33</td><td class="c"><span class="ans">D</span></td><td><span class="tag">增长和差</span></td><td>分段拼和差</td><td>上半年差 = 一季度差 + 二季度差 44</td></tr>
+  <tr><td class="c">34</td><td class="c"><span class="ans">A</span></td><td><span class="tag">年龄</span></td><td>年龄差不变 + 代入</td><td>代 A(20) 十秒验证收工</td></tr>
+  <tr><td class="c">35</td><td class="c"><span class="ans">C</span></td><td><span class="tag">消元</span></td><td>整体代换先求丙</td><td>2丙 = 甲+乙+36，联立总数即出丙</td></tr>
+  <tr><td class="c">36</td><td class="c"><span class="ans">A</span></td><td><span class="tag">工程效率</span></td><td>效率设整数比 6:3:2</td><td>产量 ÷ 效率 = 时间，倒推出开工时刻</td></tr>
+  <tr><td class="c">37</td><td class="c"><span class="ans">B</span></td><td><span class="tag">排列组合</span></td><td>枚举 + 隐含上限</td><td>名额 ≤ 党员数（丙 ≤ 2），共 10 种</td></tr>
+  <tr><td class="c">38</td><td class="c"><span class="ans">B</span></td><td><span class="tag">概率</span></td><td>设一个字母看总量</td><td>男 5 女 6 与 a 无关 → 5/11</td></tr>
+  <tr><td class="c">39</td><td class="c"><span class="ans">C</span></td><td><span class="tag">行程</span></td><td>特值 + 匀变速平均速</td><td>平均速 = (初+末)/2，桥接路程与时间</td></tr>
+  <tr><td class="c">40</td><td class="c"><span class="ans">D</span></td><td><span class="tag">概率</span></td><td>平方差直接得 p²</td><td>1.25p² = 0.2 → 0.36×0.36 = 0.1296</td></tr>
+  <tr><td class="c">41</td><td class="c"><span class="ans">B</span></td><td><span class="tag">赛制计数</span></td><td>规则推模式 + 自由度相乘</td><td>轮空必为 2、4、6 局 → 2×2 = 4</td></tr>
+  <tr><td class="c">42</td><td class="c"><span class="ans">D</span></td><td><span class="tag">几何面积</span></td><td>面积比例法</td><td>每个小三角形 = 梯形的 1/12 → 100</td></tr>
+  <tr><td class="c">43</td><td class="c"><span class="ans">A</span></td><td><span class="tag">工程</span></td><td>方案差分法</td><td>两方案一减：甲2天 = 丙1天</td></tr>
+  <tr><td class="c">44</td><td class="c"><span class="ans">D</span></td><td><span class="tag">守恒方程</span></td><td>总时间不变 + 问"现在"</td><td>53a = 3.6b → 再乘 1.6 ≈ 23.6 倍</td></tr>
+  <tr><td class="c">45</td><td class="c"><span class="ans">C</span></td><td><span class="tag">几何行走</span></td><td>设 k 定标尺 + 勾股分段</td><td>16k² = 4万 → k = 50 → 350+100√17</td></tr>
+</table>
+
+<h2 class="sec">二、逐题精讲（⚡最快解法 / ⚠易错点 / 🧩母题抽象）</h2>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 31 题</span><span class="ans">C = 13 人</span><span class="tag">方程+非负约束</span><span class="st ok">你答对了 ✓</span></div>
+  <div class="stem">甲部门每人参加 A、B、C 三项；乙部门每人任选 2 项。A/B/C 分别有 18/16/15 人参加。甲部门至多多少人？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>设甲部门 <span class="formula">x</span> 人。乙部门中选 AB、AC、BC 组合的人数记 <span class="formula">a、b、c</span>。</li>
+      <li>按活动列人数：选A = 甲x + 乙选A → <span class="formula">a+b = 18−x</span>；同理 <span class="formula">a+c = 16−x</span>，<span class="formula">b+c = 15−x</span>。</li>
+      <li>解出 <span class="formula">c = (a+c)+(b+c)−(a+b) 再除以 2 = (13−x)/2 ≥ 0</span> → <span class="formula">x ≤ 13</span>。</li>
+      <li>奇偶校验：乙总人次 <span class="formula">2y = 49−3x</span> 必须为偶数 → x 取奇数 → <b>x = 13</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>以为 <span class="formula">x ≤ min(18,16,15) = 15</span> 就行——真正的约束藏在"选 BC 组合的人数非负"里：参加人数<b>最多</b>的活动反而卡死了上限。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>当题干出现"全员参加 vs 任选若干项 + 各项参加人数已知"时：设一个未知数，把每种<b>组合人数</b>用 x 表示，非负约束即答案上界。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 32 题</span><span class="ans">D = 36</span><span class="tag">方程组·同量异构</span><span class="st ok">你答对了 ✓</span></div>
+  <div class="stem">两种打包箱：6主机+4显示器 / 3主机+8显示器。主机与显示器各 n 台且正好装满，求 n 最小值。</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>设两种箱各 x、y 箱：<span class="formula">6x+3y = n</span>（主机）、<span class="formula">4x+8y = n</span>（显示器）。</li>
+      <li>两式相等 → <span class="formula">2x = 5y</span> → <span class="formula">x=5k, y=2k</span> → <span class="formula">n = 36k</span>。</li>
+      <li>k ≥ 1 且整数 → n 最小 <b>36</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>别以为可以只用一种箱子——6:4 ≠ 1:1，单用一种装不满"主机数 = 显示器数"。</li></ul>
+  </div>
+  <div class="block"><div class="bt fast">⏱ 考场用时评估（12.06 更新）</div>
+    <ul>
+      <li><b>差值视角</b>让过程更顺：每箱方式一"主机−显示器"= +2，方式二 = −5 → 净差为零需 2×方式一箱数 = 5×方式二箱数 → 箱数比 5:2 → n = 6×5+3×2 = <b>36</b>；也可以直接说 n 必是 36 的倍数，扫选项仅 D 符合。</li>
+      <li><b>诚实评估</b>：此题条件（6、4、3、8）里没有比例关系，<b>倍数特性法套不上</b>，本质上必须一步消元。考场 40–60 秒属正常速度，不是秒杀题——"1 分钟不一定解出"的感觉是准的。定位：必做档里偏慢的题，超过 90 秒果断先跳。</li>
+    </ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>同一个量有两种独立表达方式时：设两个未知数列等式，解出倍数关系即得最小值。"同量异构"模型。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 33 题</span><span class="ans">D = 84 万</span><span class="tag">增长·和差拼分</span><span class="st ok">你答对了 ✓</span></div>
+  <div class="stem">一季度甲乙共 200 万；二季度甲乙各增 20%、25% 且甲比乙高 44 万。上半年甲比乙高多少？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法（倍数特性秒杀，约 30 秒）</div>
+    <ol>
+      <li>上半年差 = 一季度差 + 二季度差(44) → 选项 − 44 = 一季度差 d = 28 / 32 / 36 / 40。</li>
+      <li>由 a+b = 200 反推一季度甲：a = (200+d)/2 = 114 / 116 / 118 / 120。</li>
+      <li>倍数约束："二季度甲比一季度高 20%" → 甲₂/甲₁ = 1.2 = <span class="formula">6/5</span>（最简比）→ 一季度甲必是 <b>5 的倍数</b> → 四个数只有 120 ✓。</li>
+      <li>锁定 a = 120、b = 80（80 还是 4 的倍数，满足 1.25 = 5/4，双重校验）→ 上半年差 = 40 + 44 = <b>84</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt fast">⚡ 方程法（备用）</div>
+    <ul><li>设一季度乙 b：<span class="formula">1.2(200−b) − 1.25b = 44</span> → <span class="formula">2.45b = 196</span> → <span class="formula">b = 80</span> → 合计 84。能解，但 2.45 的小数系数考场约 60–90 秒且易算错——<b>倍数法是本题的正解路径</b>。</li></ul>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>"高 20%/25%"是各自相对自己的一季度，不是相对总额；问题问的是上半年而不是二季度。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>增长率题先列"现期差"方程反推基期，再按问题的时间段把差值分段相加。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 34 题</span><span class="ans">A = 20 岁</span><span class="tag">年龄问题</span><span class="st skip">未作答</span></div>
+  <div class="stem">5 年后父亲 = 小田的 2 倍；10 年前祖父 = 小田的 6 倍；祖父比父亲大 25 岁。小田今年几岁？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法（代入法，10 秒收工）</div>
+    <ol>
+      <li>代 A(20)：父 = 2×25 − 5 = 45；祖 = 6×10 + 10 = 70。</li>
+      <li>验证：70 − 45 = 25 ✓　5 年后 50 = 2×25 ✓　10 年前 60 = 6×10 ✓　→ 选 A。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt fast">⚡ 方程法（备用）</div>
+    <ul><li>年龄差不变是铁律：设小田 x，父 = 2x+5，祖 = 6x−50 → <span class="formula">6x−50−(2x+5) = 25</span> → <span class="formula">4x = 80</span> → x = 20。</li></ul>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>方向别写反："5 年后是 2 倍" → 父+5 = 2(子+5)，不是 2×子+5。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>年龄问题三件套：年龄差不变、倍数随时间变、<b>选项代入永远比解方程稳</b>。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 35 题</span><span class="ans">C = 54 篇</span><span class="tag">消元·整体代换</span><span class="st skip">未作答</span></div>
+  <div class="stem">甲乙丙共读 159 篇；甲 = 乙的一半 + 28；丙 = 甲乙平均数 + 18。乙至少再读几篇才能比丙多 50% 以上？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>丙的表述翻译成 <span class="formula">2丙 = 甲+乙+36</span>；与 <span class="formula">甲+乙+丙 = 159</span> 联立 → <span class="formula">3丙 = 195</span> → <b>丙 = 65</b>（根本不用先求甲乙）。</li>
+      <li>甲+乙 = 94，配合 <span class="formula">甲 = 乙/2 + 28</span> → 乙 = 44。</li>
+      <li>乙需 ≥ 1.5×65 = 97.5 → <span class="formula">44 + x ≥ 97.5</span> → x ≥ 53.5 → <b>54 篇</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>"多 50% 以上"= 达到丙的 1.5 倍；97.5 不是整数，向上取整（53.5 → 54）。</li>
+        <li>消元顺序错了就会陷入三层联立——<b>先求丙</b>是本题唯一的设计口。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>当某量被描述为"其他量的平均 + 常数"时，写成 2丙 = 甲+乙+2×18 的整体形式，与总量联立一步消元。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 36 题</span><span class="ans">A = 9:30</span><span class="tag">工程效率·开工时刻</span><span class="st skip">未作答</span></div>
+  <div class="stem">甲效率 = 乙的 2 倍 = 丙的 3 倍。8:00 甲开工，乙丙依次开工；9:00 甲当日产量 = 乙的 6 倍；10:00 乙当日产量 = 丙的 4 倍。丙几点开工？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>效率设最小整数比 <span class="formula">甲:乙:丙 = 6:3:2</span>。</li>
+      <li>9:00 甲产量 6×1h = 6 → 乙产量 = 6÷6 = 1 → 乙运行 1/3 h → <b>乙 8:40 开工</b>。</li>
+      <li>10:00 乙产量 = 3 × (8:40→10:00 = 4/3 h) = 4 → 丙产量 = 4÷4 = 1 → 丙运行 1/2 h → <b>丙 9:30 开工</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>"当日产量"从各自开工时刻算起；乙到 10:00 干了 4/3 小时，别写成 2 小时减 20 分钟。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>产量倍数题：效率设成最小整数比，"甲是乙的 6 倍" → 乙产量 = 甲产量 ÷ 6 → 时间 = 产量 ÷ 效率，全程只做除法。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 37 题</span><span class="ans">B = 10 种</span><span class="tag">排列组合·枚举+隐含上限</span><span class="st skip">未作答</span></div>
+  <div class="stem">甲乙丙科室各有 3、5、2 名党员。4 个相同名额全部分出，至少分给 2 个科室。多少种分法？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法（枚举，名额无差别）</div>
+    <ol>
+      <li>隐含约束：每科室名额 ≤ 党员数 → <b>丙最多 2 个</b>。</li>
+      <li>恰好 2 个科室（7 种）：甲乙 (1,3)(2,2)(3,1)；甲丙 (2,2)(3,1)；乙丙 (2,2)(3,1)。</li>
+      <li>恰好 3 个科室（3 种）：(1,1,2)(1,2,1)(2,1,1)。</li>
+      <li>合计 <b>10 种</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>大坑：忽略"丙只有 2 人"会算出 12 选 D——题目给出 3/5/2 这组数字就是让你用的。</li>
+        <li>"甲丙 1+3"、"只给乙 4 个"都不可行（前者超丙人数，后者只给 1 个科室）。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>相同元素分组：名额 ≤ 4 时枚举比隔板公式快；只要题目给出各组容量，逐项检查上限。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 38 题</span><span class="ans">B = 5/11</span><span class="tag">概率·超几何分布</span><span class="st skip">未作答</span></div>
+  <div class="stem">甲部门男比女多 2；乙部门女比男多 3；两部门女性共 6 人。随机选 4 人，恰好 2 男 2 女的概率？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>设甲女 = a → 甲男 a+2；乙女 = 6−a → 乙男 = 3−a。</li>
+      <li>男总数 = (a+2)+(3−a) = <b>5</b>；女总数 = <b>6</b>；共 11 人——<b>与 a 无关，字母自动消掉</b>。</li>
+      <li><span class="formula">P = C(5,2)·C(6,2) / C(11,4) = 10×15/330 = 5/11</span>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>a 求不出来（题目条件就不够）——这正是信号：总量必然守恒，别在这里卡死。</li>
+        <li>C(11,4) = 330 别算错（11×10×9×8 ÷ 24）。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>概率题"人数定不全"时，设一个字母把男女总数表示出来，字母消掉即得结构比例——这是出题人的设计而非题目漏洞。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 39 题</span><span class="ans">C = 5/6</span><span class="tag">行程·匀加速</span><span class="st skip">未作答</span></div>
+  <div class="stem">小张速度 = 小赵的一半，相向 1 小时相遇。此后小张均匀加速，最终比小赵晚到 1 小时。小张到达时速度是小赵的几倍？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法（特值法）</div>
+    <ol>
+      <li>设小赵速度 2、小张 1 → 全程 = 3×1 = 3。相遇点：张走 1、赵走 2。</li>
+      <li>小赵剩 1 → 0.5h 到达，总用时 1.5h；小张剩 2 → 总用时 2.5h → 相遇后走 1.5h。</li>
+      <li>匀加速平均速度 = (初+末)/2：<span class="formula">2 ÷ 1.5 = 4/3 = (1 + 末)/2</span> → 末速 = 5/3。</li>
+      <li>比值 = (5/3) ÷ 2 = <b>5/6</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>小张确实在加速，但初速太低，到达瞬间 5/3 &lt; 2——<b>答案小于 1 不是算错</b>，别强行改成大于 1 的选项。</li>
+        <li>匀变速段必须用"平均速度 = (初速+末速)/2"桥接，硬积分既慢又容易错。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>相向相遇：路程比 = 速度比；凡"均匀加速/减速"，秒用平均速度公式联立路程与时间。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 40 题</span><span class="ans">D = 0.1296</span><span class="tag">概率·独立事件</span><span class="st skip">未作答</span></div>
+  <div class="stem">小王每题答对概率 = 小李的 1.5 倍；小王连对 2 题的概率比小李高 0.2。小王前 2 题全对且小李前 2 题全错的概率范围？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>设小李正确率 p，小王 1.5p：<span class="formula">2.25p² − p² = 1.25p² = 0.2</span> → <span class="formula">p² = 0.16</span>（连 p 都不用开方）。</li>
+      <li>小王连对 2 题 = 2.25 × 0.16 = <b>0.36</b>；小李全错 = (1−0.4)² = <b>0.36</b>。</li>
+      <li>乘积 = 0.36 × 0.36 = <b>0.1296</b> &gt; 0.11 → 选 D。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>"连续答对 2 题"是 p²；"前 2 题<b>全错</b>"是 (1−p)²，别顺手写成 p²。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>概率范围题：平方差一步给出 p²，目标概率用整块乘积拼出，避开开方误差。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 41 题</span><span class="ans">B = 4 种</span><span class="tag">赛制计数·规则推模式</span><span class="st skip">未作答</span></div>
+  <div class="stem">乒乓球轮流赛：每局由上一局轮空者对上一局胜者。共 6 局，小张打了 3 局，第 3 局组合 ≠ 第 1 局（张对王）。不同的"组合序列"共几种？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>规则推模式：输者下局轮空，且<b>不可能连续轮空</b>。小张打 3 空 3、第 1 局上场 → 轮空必为第 <b>2、4、6</b> 局（唯一解）→ 小张第 1、3、5 局<b>全部输</b>。</li>
+      <li>第 3 局组合 ≠ 第 1 局 → 第 2 局（王对李）必须<b>李胜</b>（否则第 3 局又是张对王）。</li>
+      <li>于是前 4 局完全确定。剩余自由度：第 5 局张的对手（王或李，2 种）× 第 6 局王对李的胜负（2 种，无后续约束）= <b>4 种</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>最容易漏：第 6 局没有"下一局"，但胜负仍计入"不同组合"——2×2 别算成 2。</li>
+        <li>先证模式唯一再数自由度，顺序反了会枚举到崩溃。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>赛制题先用规则推"轮空/参赛模式"是否唯一；模式定死后，剩下的只是把不确定的自由度相乘。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 42 题</span><span class="ans">D = 100 亩</span><span class="tag">几何面积·比例法</span><span class="st skip">未作答</span></div>
+  <div class="stem">等腰梯形 ABCD：AB=BC=AD=x，CD=2x；E、F、G 分别为 AD、AB、BC 中点。阴影（去掉 △AEF 与 △FBG）建艺术广场，梯形总面积 120 亩。</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法（纯比例，√3 全程消掉）</div>
+    <ol>
+      <li>等腰梯形上底 x、下底 2x、腰 x → 底角 60°、顶角 120°，高 = (√3/2)x。</li>
+      <li>梯形面积 = (x+2x)/2 × (√3/2)x = <span class="formula">(3√3/4)x²</span>。</li>
+      <li>△AEF：两边各 x/2、夹角 120° → ½·(x/2)²·sin120° = <span class="formula">(√3/16)x²</span> = 梯形的 <b>1/12</b>；△FBG 同为 1/12。</li>
+      <li>阴影 = (1 − 2/12) × 120 = <b>100 亩</b>。120 亩只是乘数，x 根本不用解。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>先求 x² = 160√3/3 再硬算阴影 = 自找麻烦；比例一旦成立，总面积只是个系数。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>几何面积题先找"子图形 : 整体"的面积比（共用顶角 + 边中点是相似信号），比例一出，数值代入只需一步乘法。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 43 题</span><span class="ans">A = 10 天</span><span class="tag">工程·方案差分法</span><span class="st skip">未作答</span></div>
+  <div class="stem">方案一：甲 8 天、乙 6 天、丙 4 天依次做恰好完工。方案二：甲乙合作 6 天后，丙单独 5 天完工。甲效率 = 乙的 1.5 倍。丙单独做需几天？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法（两方案一减）</div>
+    <ol>
+      <li>方案一 = 甲8 + 乙6 + 丙4；方案二 = 甲6 + 乙6 + 丙5。</li>
+      <li>相减：甲少干 2 天 ↔ 丙多干 1 天 → <span class="formula">2×甲 = 1×丙</span> → 丙效率 = 2×甲。</li>
+      <li>甲 = 1.5乙 → <b>丙 = 3乙</b>。总量 = 1.5×8 + 6 + 3×4 = 30 → 丙单独 = 30 ÷ 3 = <b>10 天</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>方向别反：甲干 2 天的活丙 1 天干完 → 丙效率是甲的 2 倍（丙更强）。</li>
+        <li>"依次工作"是接力，不是同时干。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>工程题给出两种完成方案时先做差——时间差直接翻译成效率比，比设总量特值还快一步。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 44 题</span><span class="ans">D ≈ 23.6 倍</span><span class="tag">守恒方程·时间口径</span><span class="st skip">未作答</span></div>
+  <div class="stem">窗口总服务时间不变；个人/企业单次用时分别降 50%、20%。原来每天 80 个人 + 30 家企业，现在 54 个人 + 42 家企业。现在企业单次用时是个人的几倍？</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>设原来个人用时 a、企业用时 b。守恒：<span class="formula">80a + 30b = 54×0.5a + 42×0.8b</span>。</li>
+      <li><span class="formula">80a + 30b = 27a + 33.6b</span> → <span class="formula">53a = 3.6b</span> → 原企业/原个人 ≈ 14.7。</li>
+      <li>问的是<b>现在</b>：<span class="formula">0.8b ÷ 0.5a = 1.6 × 14.7 ≈ 23.6</span> → 超过 15 倍，选 D。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>两级坑：① 14.7 只是"原来"的倍数，必须再乘 1.6（= 0.8/0.5）；② 选项设了区间，算到 14.7 就选 C 正好中计——问题问的是"现在"。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>"总时间不变"类题：设原单次用时为未知数列守恒方程；动笔前先确认问题问的是哪个时间断面（原来还是现在）。</li></ul>
+  </div>
+</div>
+
+<div class="qcard">
+  <div class="qhead"><span class="qnum">第 45 题</span><span class="ans">C = 350 + 100√17 米</span><span class="tag">几何行走·设 k 定标尺</span><span class="st skip">未作答</span></div>
+  <div class="stem">五边形 ABCDE 面积 4 万㎡：ABCD 长方形，AB = 0.75BC；ADE 等腰直角（∠AED = 90°）。小张从 D 出发经 B → AE 中点 → DE 中点到 C，求全程。</div>
+  <div class="block"><div class="bt fast">⚡ 最快解法</div>
+    <ol>
+      <li>比例反设边长：<span class="formula">BC = 4k, AB = 3k</span>（避免分数）。三角形 ADE 斜边 AD = 4k → 直角边 2√2k → 面积 = 斜边²/4 = 4k²（等腰直角三角形面积 = 斜边²/4，一步到位）。</li>
+      <li>总面积 <span class="formula">12k² + 4k² = 16k² = 40000</span> → <b>k = 50</b>。</li>
+      <li>建系（D 为原点，A(0,4k) B(3k,4k) C(3k,0)，E(−2k,2k)）分段求：
+        <ul>
+          <li>D→B：长方形对角线，3:4:5 勾股数 → 5k = 250</li>
+          <li>B→AE中点(−k,3k)：√(16k²+k²) = √17·k</li>
+          <li>AE中点→DE中点(−k,k)：2k = 100</li>
+          <li>DE中点→C：√17·k</li>
+        </ul>
+      </li>
+      <li>全程 = 7k + 2√17·k = <b>350 + 100√17</b>。</li>
+    </ol>
+  </div>
+  <div class="block"><div class="bt trap">⚠ 易错点</div>
+    <ul><li>等腰直角三角形别硬找高——面积 = 斜边²/4 秒出；150/200/250 是勾股数直接写。</li></ul>
+  </div>
+  <div class="block"><div class="bt model">🧩 母题抽象</div>
+    <ul><li>几何行走题：用面积定"标尺 k"、比例反设边长、建系分段勾股求和——数字都会设计成整数或可保留的根式。</li></ul>
+  </div>
+</div>
+
+<h2 class="sec">三、三大通用心法 + 下一步训练建议</h2>
+<div class="advice">
+  <ol>
+    <li><b>先认模型再动笔。</b>硬算 2 分钟还出不来 = 没认出模型，果断换角度：这道题是守恒？差分？比例？代入？枚举？认出撬点的题平均 40–90 秒一题。</li>
+    <li><b>设未知数是一门艺术。</b>设"最能表示其他量的量"：38 题设甲女 a（字母自动消掉）、45 题设标尺 k、36 题把效率设成整数比。设得好，方程只剩一步。</li>
+    <li><b>考场取舍策略。</b>15 分钟 15 题：先通扫一遍，方程类（31–33、43、44）先做，几何/赛制/综合类（41、42、45）放最后。目标不是全对，而是 10 分钟稳拿 8–10 题，剩余的统一猜同一选项。</li>
+  </ol>
+  <p style="margin:12px 0 0"><b>本套题优先补的三个考点</b>（模板性强、见效快）：</p>
+  <ul>
+    <li>工程差分法（43 题）——河南省考工程题高频套路，会一道通一类；</li>
+    <li>面积比例法（42 题）——"中点 + 共用顶角"信号识别；</li>
+    <li>赛制枚举（41 题）——"轮空不连续"先推模式再乘自由度。</li>
+  </ul>
+  <p style="margin:12px 0 0">34、35、36、40 属于"知道套路就秒"的题，各刷 5 道同类即可；建议把本页结论同步进 <b>06-执行_学习日志与错题本.md</b> 做归因记录。</p>
+</div>
+
+<h2 class="sec">四、附：田鹏《精讲精练·数量1/2》方法对照表（12.06 更新）</h2>
+<table class="map">
+  <tr><th class="c">题</th><th>田鹏题型归类</th><th>对应方法</th><th>考场判定</th><th class="c">预计用时</th></tr>
+  <tr><td class="c">31</td><td>非标准（方程+非负约束）</td><td>无现成模板（组合人数表示为 x）</td><td><b>放弃档</b>，统一蒙</td><td class="c">—</td></tr>
+  <tr><td class="c">32</td><td>方程法（通用）</td><td>差值消元 2x=5y → n=36k</td><td><b>必做档</b>（偏慢）</td><td class="c">40–60s</td></tr>
+  <tr><td class="c">33</td><td><b>倍数特性法</b> + 剩二代一</td><td>甲₁/甲₂=6/5 → 甲₁是 5 的倍数锁 120</td><td><b>必做档</b>（快）</td><td class="c">30–40s</td></tr>
+  <tr><td class="c">34</td><td>年龄问题（年龄差不变）</td><td>代入验证 A(20)</td><td><b>必做档</b>（快）</td><td class="c">20–40s</td></tr>
+  <tr><td class="c">35</td><td>方程法（整体代换）</td><td>2丙=甲+乙+36 先求丙</td><td><b>必做档</b></td><td class="c">约 60s</td></tr>
+  <tr><td class="c">36</td><td>工程·给效率比例型</td><td>赋效率 6:3:2，产量÷效率=时间</td><td><b>必做档</b></td><td class="c">60–90s</td></tr>
+  <tr><td class="c">37</td><td>排列组合（相同元素分配）</td><td>枚举 + 上限检查（丙≤2）</td><td>选做档</td><td class="c">约 90s</td></tr>
+  <tr><td class="c">38</td><td>概率·古典概型</td><td>设一个字母、总量守恒 5男6女</td><td>选做档</td><td class="c">约 60s</td></tr>
+  <tr><td class="c">39</td><td>行程·相遇 + 匀变速</td><td>特值 + 平均速=(初+末)/2</td><td>选做档</td><td class="c">约 90s</td></tr>
+  <tr><td class="c">40</td><td>概率·独立事件</td><td>平方差 1.25p²=0.2 得 p²=0.16</td><td>选做档</td><td class="c">约 60s</td></tr>
+  <tr><td class="c">41</td><td>排列组合·赛制（反模板）</td><td>轮空模式推唯一 → 自由度相乘</td><td><b>放弃档</b>，统一蒙</td><td class="c">—</td></tr>
+  <tr><td class="c">42</td><td>几何（比例思维）</td><td>小三角形=梯形 1/12 → 5/6×120</td><td>选做档</td><td class="c">约 90s</td></tr>
+  <tr><td class="c">43</td><td><b>工程·给效率比例型（笔记例4原题）</b></td><td>赋 P乙=2、P甲=3，总量相等解 P丙=6</td><td><b>必做档</b></td><td class="c">约 60s</td></tr>
+  <tr><td class="c">44</td><td>方程守恒（计算重）</td><td>53a=3.6b≈14.7 → 再×1.6≈23.6</td><td>选做档（易错）</td><td class="c">约 90s</td></tr>
+  <tr><td class="c">45</td><td>几何行走（反模板）</td><td>设 k 定标尺 + 分段勾股</td><td><b>放弃档</b>，统一蒙</td><td class="c">—</td></tr>
+</table>
+<div class="advice" style="margin-top:14px">
+  <p><b>三档策略（对应田鹏"选做+蒙题双轨制"）：</b></p>
+  <ul>
+    <li><b>必做档 6 题（32/33/34/35/36/43）</b>：合计约 4–5 分钟，全部有模板可循——这就是"挑 5–7 道稳拿"的底仓，优先做。</li>
+    <li><b>选做档 6 题（37/38/39/40/42/44）</b>：做剩几题看时间，单题超 90 秒即弃。</li>
+    <li><b>放弃档 3 题（31/41/45）</b>：反模板设计题，直接统一蒙同一选项（如全蒙 B 或按已做答案分布补最少的）。</li>
+  </ul>
+  <p>15 题按此策略：目标稳定拿到 6–8 题 + 蒙对概率约 1/4×3 ≈ 0.75 题 → <b>期望 6.5–8.5 题（43%–57% 正确率）</b>，远优于逐题硬磕的 3 题（20%）。</p>
+</div>
+
+<div class="foot">考公脑库 · S0 摸底卷数量关系精讲 ｜ 答案经多源交叉核对（高途/花生/豫江解析）｜ 12.06 对照田鹏《精讲精练·数量1/2》更新 ｜ 仅供个人复习使用</div>
+</div>
+</body>
+</html>

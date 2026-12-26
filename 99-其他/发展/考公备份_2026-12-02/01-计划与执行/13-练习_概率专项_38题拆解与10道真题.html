@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>概率专项 · 摸底卷38题拆解 + 10道真题练习</title>
+<style>
+  :root{
+    --bg:#f6f7f9; --card:#ffffff; --ink:#1f2430; --ink2:#5b6472; --line:#e3e6ec;
+    --accent:#2563eb; --accent-bg:#eff4ff; --ok:#0f7b4f; --ok-bg:#e9f7ef;
+    --warn:#a05a00; --warn-bg:#fdf3e3; --bad:#b3372f; --bad-bg:#fbeceb;
+    --code-bg:#eef1f5; --star:#d97706;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#15181e; --card:#1e2229; --ink:#e6e9ef; --ink2:#9aa3b2; --line:#2e3440;
+      --accent:#6ea0ff; --accent-bg:#1c2a44; --ok:#5bd6a0; --ok-bg:#14301f;
+      --warn:#e8b45f; --warn-bg:#33270f; --bad:#ff8f85; --bad-bg:#3a1917;
+      --code-bg:#262c36; --star:#f0a63c;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.75 "PingFang SC","Microsoft YaHei","Noto Sans SC",sans-serif}
+  .wrap{max-width:860px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:26px;line-height:1.4;margin:8px 0 4px}
+  h2{font-size:21px;margin:44px 0 6px;padding-top:18px;border-top:2px solid var(--line)}
+  h3{font-size:17px;margin:26px 0 8px}
+  .sub{color:var(--ink2);font-size:14px;margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+  .tag{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:2px 10px;margin-right:6px;vertical-align:2px}
+  .t-blue{background:var(--accent-bg);color:var(--accent)}
+  .t-green{background:var(--ok-bg);color:var(--ok)}
+  .t-orange{background:var(--warn-bg);color:var(--warn)}
+  .t-red{background:var(--bad-bg);color:var(--bad)}
+  .formula{font-family:"Cambria Math",Georgia,serif;background:var(--code-bg);border-radius:6px;padding:1px 8px;white-space:nowrap}
+  .frac{font-family:"Cambria Math",Georgia,serif;background:var(--code-bg);border-radius:6px;padding:1px 8px;white-space:nowrap}
+  .step{display:flex;gap:12px;margin:10px 0;align-items:flex-start}
+  .step .no{flex:0 0 26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;margin-top:3px}
+  .good{background:var(--ok-bg);border-radius:8px;padding:10px 14px;margin:10px 0}
+  .warnbox{background:var(--warn-bg);border-radius:8px;padding:10px 14px;margin:10px 0}
+  .badbox{background:var(--bad-bg);border-radius:8px;padding:10px 14px;margin:10px 0}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:15px}
+  th,td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+  th{background:var(--code-bg);font-weight:600}
+  details{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:14px 0;overflow:hidden}
+  details summary{cursor:pointer;list-style:none;padding:14px 18px;font-weight:600;display:flex;gap:10px;align-items:baseline}
+  details summary::-webkit-details-marker{display:none}
+  details summary .chev{margin-left:auto;color:var(--ink2);font-size:13px;flex:none}
+  details[open] summary .chev::after{content:"收起 ▲"}
+  details summary .chev::after{content:"看答案 ▼"}
+  details .body{border-top:1px dashed var(--line);padding:14px 18px}
+  .src{color:var(--ink2);font-size:13px;margin-top:10px}
+  .star{color:var(--star);letter-spacing:2px}
+  .qno{flex:none;font-size:13px;font-weight:700;color:#fff;background:var(--accent);border-radius:6px;padding:1px 8px}
+  .muted{color:var(--ink2)}
+  .hl{background:linear-gradient(transparent 62%, var(--warn-bg) 62%);font-weight:600}
+  .toc{font-size:14px;color:var(--ink2)}
+  .toc a{color:var(--accent);text-decoration:none;margin-right:14px}
+  code{background:var(--code-bg);border-radius:4px;padding:0 5px;font-size:14px}
+  button.toggle{background:var(--accent-bg);color:var(--accent);border:1px solid var(--line);border-radius:8px;padding:6px 14px;font-size:14px;cursor:pointer}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>概率专项：摸底卷第 38 题拆解 + 10 道真题练习</h1>
+<p class="sub">2026-12-08 ｜ 题源：本地真题库（粉笔 95,627 题，含官方答案），10 道题全部来自 2009–2026 年国考/省考真题，答案经"题库答案 + 独立验算"双重核对 ｜ 配套：12-复盘页 · 06-错题本</p>
+<p class="toc"><a href="#part1">一、38 题拆解</a><a href="#part2">二、五个模板</a><a href="#part3">三、10 道真题练习</a><a href="#part4">四、C 值速查与归因</a></p>
+
+<!-- ============ PART 1 ============ -->
+<h2 id="part1">一、第 38 题完整拆解（接在你算出的"男 5 女 6"之后）</h2>
+
+<div class="card">
+<p><b>题目（2025 河南省考）：</b>甲部门男性比女性多 2 人，乙部门女性比男性多 3 人，两部门女性共 6 人。从两部门中随机选出 4 人，<span class="hl">恰好</span>选到 2 名男员工和 2 名女员工的概率是？</p>
+<p>你已完成第一步：甲女 = a，甲男 = a+2，乙男 = b，乙女 = b+3 → a+b+3 = 6 → a+b = 3 → <b>男共 5 人、女共 6 人，合计 11 人</b>。剩下的部分是<b>固定四步</b>，每道古典概型题都一样：</p>
+
+<div class="step"><div class="no">1</div><div><b>定分母：总选法数。</b>"从 11 人中任选 4 人"——选人不讲顺序，用组合：<span class="formula">C(11,4) = 11×10×9×8 ÷ (4×3×2×1) = 330</span></div></div>
+<div class="step"><div class="no">2</div><div><b>定分子：有利事件数。</b>"恰好 2 男 2 女"分两步完成——男里选 2 人、女里选 2 人，两步<b>都要完成</b>，用乘法原理：<span class="formula">C(5,2) × C(6,2) = 10 × 15 = 150</span></div></div>
+<div class="step"><div class="no">3</div><div><b>作比：</b><span class="formula">P = 150 ÷ 330 = 15/33 = <b>5/11</b></span>（分子分母同除以 30）</div></div>
+<div class="step"><div class="no">4</div><div><b>对选项：</b>答案是 B。选项通常已给最简分数，先约分再比对，不要硬算小数。</div></div>
+</div>
+
+<h3>核心疑问 1：为什么分子分母都用 C（组合），不用 A（排列）？</h3>
+<div class="card">
+<p>因为<b>口径必须一致</b>。概率 = 有利情况数 ÷ 总情况数，分子分母必须按同一套规则数。两种都合法：</p>
+<ul>
+<li><b>都用 C（推荐）</b>："选出的 4 个人"是一个集合，内部没有顺序。分母 C(11,4)=330，分子 C(5,2)×C(6,2)=150 → 5/11。</li>
+<li><b>都用 A 也能算</b>：把 4 人看成有顺序的抽取，分母 A(11,4)=7920；分子每一种"2 男 2 女的组合"内部又有 4! 种排法，即 150×24=3600 → 3600/7920 = 5/11。结果相同，但数字大得多。</li>
+</ul>
+<p><b>结论：选人不讲顺序 → 全程用 C，数字最小、最快。</b>命题人选分数选项时也是按 C 口径约分到最简的。</p>
+</div>
+
+<h3>核心疑问 2：分子为什么是"乘"而不是"加"？</h3>
+<div class="card">
+<p>10 × 15 而不是 10 + 15。<b>乘法原理</b>：一件事分两步完成，每步的方法数相乘——男里选 2 人<b>且</b>女里选 2 人，两步缺一不可。加法原理用在"<b>或者</b>"关系上（见 P4：王的零件有次品<b>或者</b>张的零件有次品，两类情况相加）。<span class="hl">"且"用乘，"或"用加</span>，这一句话就是这类题的算术骨架。</p>
+</div>
+
+<h3>核心疑问 3：C(6,2) 是概率吗？要不要"排除"选 5 人、6 人的情况？</h3>
+<div class="card">
+<p>两个误解一次说清：</p>
+<ul>
+<li><b>C(6,2) 不是概率，是"选法数"。</b>它的含义是"从 6 名女性里选 2 人，共有 15 种不同的小组"。全题里唯一像概率的是最后的比值 150/330；C(6,2) 本身只是数数的工具。</li>
+<li><b>不存在"选出 5 个人或 6 个人"的结果。</b>每个结果都是"恰好 4 人"的小组；C(6,2) 只负责其中"女性那一半"的 2 人，男性那一半由 C(5,2) 补齐，2+2=4。</li>
+</ul>
+<p>真正要"排除"的是另外四种人员构成。把 4 人小组按男女人数完整分类，恰好五行，一行不多一行不少：</p>
+<table>
+<tr><th>4 人小组的构成</th><th>算式</th><th>选法数</th></tr>
+<tr><td>4 男 0 女</td><td>C(5,4)×C(6,0) = 5×1</td><td>5</td></tr>
+<tr><td>3 男 1 女</td><td>C(5,3)×C(6,1) = 10×6</td><td>60</td></tr>
+<tr><td><b>2 男 2 女（题目要的）</b></td><td><b>C(5,2)×C(6,2) = 10×15</b></td><td><b>150</b></td></tr>
+<tr><td>1 男 3 女</td><td>C(5,1)×C(6,3) = 5×20</td><td>100</td></tr>
+<tr><td>0 男 4 女</td><td>C(5,0)×C(6,4) = 1×15</td><td>15</td></tr>
+<tr><td><b>合计（= 分母）</b></td><td><b>C(11,4)</b></td><td><b>330</b></td></tr>
+</table>
+<p>五行相加 = 330，说明分类完备且互不重叠。<b>概率 = 你要的那一行 ÷ 全部行之和</b> = 150/330 = 5/11。这张表也顺带证明了 C(6,2) 没有把"选更多女生"多算进去——每一行的女性人数是锁死的。</p>
+</div>
+
+<h3>核心疑问 4：想"列出所有排列方式"为什么是死路？</h3>
+<div class="card">
+<p>38 题共有 C(11,4)=330 个结果，逐个列出既不可能也没必要。<b>组合计数就是"不用列清单的枚举"</b>：C(5,2)=10 的意思是"男里选 2 人有 10 种"，它替你把 10 种情况一次数完。另外，每个"结果"是一个 4 人小组、内部不讲顺序——如果坚持按抽取顺序数，分子分母会同时多出 4!=24 倍，概率不变。所以<b>顺序信息可以直接扔掉，只数"哪些人在一起"</b>。</p>
+</div>
+
+<h3>常见错误清单（考前过一遍）</h3>
+<div class="badbox">
+<ol>
+<li><b>加乘混用</b>：分子写成 10+15=25（✗）。判断标准："且"乘、"或"加。</li>
+<li><b>把 C 值当概率</b>：C(6,2)=15 是"15 种选法"，不是 15% 的概率；概率只在最后作比那一步出现。</li>
+<li><b>口径不一致</b>：分母用 A(11,4)，分子用 C(5,2)×C(6,2)（✗）。约分结果会错。</li>
+<li><b>样本空间搞错</b>：P4 里"从两人<b>各自的</b>零件里各选 2 个" → 分母是 C(10,2)×C(10,2)，不是 C(20,4)。谁跟谁选，要看清。</li>
+<li><b>"至少"硬分类</b>："至少 1 个"直接 1 − 一个都没有，比分类相加快得多（见模板 3）。</li>
+<li><b>约分失败</b>：186/252 这种数先同除 6 再对选项，别按计算器。</li>
+</ol>
+</div>
+
+<!-- ============ PART 2 ============ -->
+<h2 id="part2">二、五个模板（识别信号 → 动作）</h2>
+
+<table>
+<tr><th style="width:6%">#</th><th style="width:24%">模板</th><th style="width:34%">识别信号</th><th>动作</th></tr>
+<tr><td>1</td><td><b>分组选取</b></td><td>"从 A 类和 B 类中选 n 人，恰好 a 个 A 类"</td><td><span class="formula">C(A类,a) × C(B类,n−a) ÷ C(总,n)</span></td></tr>
+<tr><td>2</td><td><b>分类相加</b></td><td>"恰有 k 个"但来源不止两处，或"分谁的"要分情况</td><td>每类情况各按模板 1 算，<b>相加</b>；分子加、分母不变</td></tr>
+<tr><td>3</td><td><b>至少 → 对立</b></td><td>"至少 1 个 / 至少 2 个"</td><td><span class="formula">P = 1 − P(一个都没有)</span>，通常只剩一个组合式</td></tr>
+<tr><td>4</td><td><b>分步乘法</b></td><td>"每周抽 1 人，连续 k 周"、"依次抽取"、有放回或带条件链</td><td>每一步单独算概率，<b>连乘</b>；有"不与上一步相同"类条件时，逐步数选法</td></tr>
+<tr><td>5</td><td><b>概率比逆向</b></td><td>"A 的概率是 B 的 30 倍"，问总数/差值</td><td>把两个概率都用含未知数的 C 式写出，作比<b>消去分母</b>，解方程</td></tr>
+</table>
+
+<div class="good"><b>考场判断流程：</b>看到"随机 + 选/抽 + 概率" → 古典概型 → 问"恰好"用模板 1/2，问"至少"用模板 3，问"连续多次"用模板 4，问"概率倍数关系"用模板 5。<b>分母几乎永远是 C(总数, 选出数)</b>——先写分母，题就完成了一半。</div>
+
+<!-- ============ PART 3 ============ -->
+<h2 id="part3">三、10 道真题练习（按难度递进排序）</h2>
+<p class="sub">建议：每题限时 3 分钟，遮住下方答案。做完一题再展开对照四步解析；错题按第四节的归因口径当天记入 06-错题本。<button class="toggle" onclick="var o=[...document.querySelectorAll('details')];var t=!o[0].open;o.forEach(d=>d.open=t);this.textContent=t?'全部收起':'全部展开'">全部展开</button></p>
+
+<!-- P1 -->
+<details>
+<summary><span class="qno">P1</span><span>行政部 2 人 + 人事部 3 人，选 2 人都来自人事部 <span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>某单位计划从行政部的 2 名员工和人事部的 3 名员工中，随机选择 2 人去参加在职培训，则选出的 2 人都来自人事部的概率是：<br>A. 10%　B. 20%　C. 30%　D. 40%</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>分母：5 人选 2 人，<span class="formula">C(5,2) = 10</span></div></div>
+<div class="step"><div class="no">2</div><div>分子："都来自人事部" = 人事部里选 2 人，<span class="formula">C(3,2) = 3</span></div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = 3/10 = 30%</span></div></div>
+</div>
+<p><b>答案 C</b>。这就是 38 题的最小版本：一组里选，另一组选 0 个（C(2,0)=1，乘上去不产生影响）。<span class="muted">出处：2022 年广东省考（乡镇卷）</span></p>
+</div>
+</details>
+
+<!-- P2 -->
+<details>
+<summary><span class="qno">P2</span><span>5 人中 2 人精通德语，选 3 人恰 1 人精通 <span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>某办公室 5 人中有 2 人精通德语。从中任意选出 3 人，其中恰有 1 人精通德语的概率是：<br>A. 0.5　B. 0.6　C. 0.7　D. 0.75</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>分母：5 选 3，<span class="formula">C(5,3) = 10</span></div></div>
+<div class="step"><div class="no">2</div><div>分子："恰 1 人精通" = 会的人里选 1（C(2,1)=2）<b>且</b>不会的人里选 2（C(3,2)=3）→ 2×3 = 6</div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = 6/10 = 0.6</span></div></div>
+</div>
+<p><b>答案 B</b>。注意分组随题意变：这题是"会 / 不会"两组、比例 2:3，和男女 5:6 完全同构——<b>分组的标准由"恰好"条件决定</b>。<span class="muted">出处：2014 年甘肃省考</span></p>
+</div>
+</details>
+
+<!-- P3 -->
+<details>
+<summary><span class="qno">P3</span><span>每周抽 1 人（可重复），连续两周都来自甲办公室 <span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>某单位有甲、乙 2 个办公室，分别有职工 5 人和 4 人。每周从这 9 名职工中随机抽取 1 人担任志愿者（同一人有可能被连续、重复选中）。问前 2 周的志愿者均来自甲办公室的概率在以下哪个范围内？<br>A. 不到25%　B. 25%~35%之间　C. 35%~45%之间　D. 超过45%</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>每周抽 1 人是<b>独立重复</b>（有放回），不需要组合数</div></div>
+<div class="step"><div class="no">2</div><div>单周来自甲的概率 = 5/9；两周都来自甲 = "且"关系 → 连乘</div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = (5/9)² = 25/81 ≈ 30.9%</span></div></div>
+</div>
+<p><b>答案 B</b>。看到"有可能被连续、重复选中"就提示：这是放回型分步乘法，不是组合。"均/都/同时"= 且 = 乘。<span class="muted">出处：2023 年国考（副省级）</span></p>
+</div>
+</details>
+
+<!-- P4 -->
+<details>
+<summary><span class="qno">P4</span><span>河南卷：两人各选 2 个零件，恰 1 个次品 <span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>小王和小张各加工了 10 个零件，分别有 1 个和 2 个次品。若从两人加工的零件里各随机选取 2 个，则选出的 4 个零件中正好有 1 个次品的概率为：<br>A. 小于25%　B. 25%—35%　C. 35%—45%　D. 45%以上</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>分母：两人<b>各自</b>选 2 个 → <span class="formula">C(10,2) × C(10,2) = 45 × 45 = 2025</span>（陷阱：不是 C(20,4)）</div></div>
+<div class="step"><div class="no">2</div><div>"恰 1 个次品"分两类（<b>或</b>关系，相加）：①王的有次品、张的没有：C(1,1)C(9,1)/45 × C(8,2)/45 = (9/45)×(28/45)；②王的无次品、张的有 1 个：C(9,2)/45 × C(2,1)C(8,1)/45 = (36/45)×(16/45)</div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = (9×28 + 36×16)/2025 = 828/2025 ≈ 40.9%</span></div></div>
+</div>
+<p><b>答案 C</b>。"或"相加 + "且"相乘同时出现，是这类题的完全体。数字大时不要硬除，分子分母先约 9：828/2025 → 92/225，再估 92/225 ≈ 0.41。<span class="muted">出处：2013 年 921 联考（河南卷）——和你主战场同源，重点做</span></p>
+</div>
+</details>
+
+<!-- P5 -->
+<details>
+<summary><span class="qno">P5</span><span>"只有 1 人被选中"是"两人都被选中"的 30 倍，求总人数 <span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>某单位从所有职工中随机选 3 人参加会议，张立和李磊 2 人中只有 1 人被选中的概率是 2 人均被选中概率的 30 倍。问该单位有职工多少人？<br>A. 15　B. 17　C. 29　D. 33</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>设共 n 人。分母都是 C(n,3)，<b>作比时直接消掉</b>——这就是模板 5 省算力的关键</div></div>
+<div class="step"><div class="no">2</div><div>只有 1 人被选中：张在李不在，或李在张不在 → <span class="formula">2 × C(n−2, 2)</span>；两人都被选中 → <span class="formula">C(n−2, 1)</span></div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">2·C(n−2,2) = 30·C(n−2,1) → (n−2)(n−3)/2 = 15(n−2) → n−3 = 30 → n = 33</span></div></div>
+</div>
+<p><b>答案 D</b>。两个概率的分母相同，比值问题=分子问题。这题表面上问"人数"，其实是把 38 题的流程<b>倒过来走</b>。</p>
+<div class="warnbox"><b>易错实录（2026-12-13，已入 06 错题本）</b>：把 (n−2)(n−3) 展开移项得 n²−35n+66=0，虽然也能解出 n=33，但会多出一个假根 n=2 要排除（n=2 时选不出 3 人），绕远。含组合式的方程先看公因子：两边都有 (n−2)（n&gt;2 时非零），约分后 (n−3)/2=15 直接出解。</div>
+<p><span class="muted">出处：2026 年国考（副省级/地市级/行政执法卷同题）</span></p>
+</div>
+</details>
+
+<!-- P6 -->
+<details>
+<summary><span class="qno">P6</span><span>黑白棋子 30 枚，"2 黑"概率是"1 黑"的 3 倍，求差值 <span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>黑白棋子共 30 枚，从中随机选择 3 枚，仅选出 2 枚黑棋子的概率是仅选出 1 枚黑棋子概率的 3 倍。问黑棋子比白棋子多多少枚？<br>A. 8　B. 10　C. 12　D. 14</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>设黑 b、白 w，b+w=30。分母 C(30,3) 在作比时消掉</div></div>
+<div class="step"><div class="no">2</div><div>恰 2 黑：<span class="formula">C(b,2)·w</span>；恰 1 黑：<span class="formula">b·C(w,2)</span></div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">b(b−1)w/2 = 3·b·w(w−1)/2 → b−1 = 3(w−1) → b = 3w−2</span>；代入 b+w=30 → w=8，b=22 → 差 14</div></div>
+</div>
+<p><b>答案 D</b>。和 P5 是同一模板的"物"版本。方程化简时 b、w 作为公因子被约掉——这一步和 38 题复盘里"设 a 让字母自动消掉"是同一种手感。<span class="muted">出处：2025 年湖北选调生考试</span></p>
+</div>
+</details>
+
+<!-- P7 -->
+<details>
+<summary><span class="qno">P7</span><span>无放回抽球，第二次取到白球的概率 <span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>袋中有 10 个小球（4 白 6 黑），无放回地每次抽取 1 个，则第二次取到白球的概率是：<br>A. 2/15　B. 4/15　C. 1/5　D. 2/5</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div><b>抽签公平性原理</b>：无放回依次抽取时，第 k 个位置抽到某物的概率 = 它占总数的比例，与 k 无关</div></div>
+<div class="step"><div class="no">2</div><div>直解：P = 4/10 = 2/5。不放心可以验证：P(第二次白) = P(白,白) + P(黑,白) = (4/10)(3/9) + (6/10)(4/9) = 12/90 + 24/90 = 36/90 = 2/5 ✓</div></div>
+</div>
+<p><b>答案 D</b>。这道题考察的是反直觉的概念：很多人觉得"白球变少了，第二次概率应该变小"——实际上黑球也在按同样比例"让位"。考试里出现"第 k 次抽到"而<b>不附加任何条件</b>时，先想对称性，能省掉全部分类。<span class="muted">出处：2009 年福建省考（春季）</span></p>
+</div>
+</details>
+
+<!-- P8 -->
+<details>
+<summary><span class="qno">P8</span><span>甲乙合产零件，抽 3 件至少 1 件是甲的 <span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>甲生产零件的效率比乙高 50%，1 小时内甲比乙多生产 8 个零件。现甲、乙共同生产 1 小时，从生产的零件中抽取 3 件。问至少有 1 件是甲生产的概率在以下哪个范围内？<br>A. 小于0.80　B. 0.80~0.90之间　C. 0.90~0.95之间　D. 大于0.95</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>先解出样本池（赋值/差值）：甲:乙 = 3:2，甲−乙=8 → 甲 24 个、乙 16 个，共 40 个</div></div>
+<div class="step"><div class="no">2</div><div>"至少 1 件甲" → 对立事件"3 件全是乙"：<span class="formula">C(16,3)/C(40,3) = 560/9880</span></div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = 1 − 560/9880 = 1 − 14/247 ≈ 0.943</span></div></div>
+</div>
+<p><b>答案 C</b>。复合题：前半是和差倍比（你已掌握），后半是"至少 → 对立"。如果硬把"恰 1 甲 + 恰 2 甲 + 恰 3 甲"三类相加，计算量翻三倍——<b>"至少"题先写对立事件</b>，这是固定动作。</p>
+<div class="good"><b>口算路径（不必真除）</b>：区间选项考的是量级，不是精度，两条路任选——① 放缩估：14/247 ≈ 14/250 = 5.6%（247 比 250 小，真值略大），P ≈ 94.4% → C；② 边界卡位：直接拿 560/9880 和选项边界比，0.05×9880 = 494 &lt; 560 → 560/9880 &gt; 5% → P &lt; 0.95；0.10×9880 = 988 &gt; 560 → P &gt; 0.90。两次乘法锁死 C，连约分都可以省。</div>
+<p><span class="muted">出处：2022 年四川省考（下半年）</span></p>
+</div>
+</details>
+
+<!-- P9 -->
+<details>
+<summary><span class="qno">P9</span><span>宿舍管理员不连续，前三周同宿舍 <span class="star">★</span><span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>某班级只有两个宿舍的男生，每宿舍 4 人。每周从这 8 人中随机抽取一人担任周管理员，同一人不连续两周担任管理员。问开学前三周的管理员都来自同一宿舍的概率在以下哪个范围？<br>A. 0%-10%　B. 10%-20%　C. 20%-30%　D. 30%-40%</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>分母（所有选法链）：第 1 周 8 种；第 2 周 ≠ 第 1 周的人 → 7 种；第 3 周 ≠ 第 2 周的人 → 7 种。共 <span class="formula">8×7×7 = 392</span></div></div>
+<div class="step"><div class="no">2</div><div>分子（三周同宿舍）：第 1 周 8 种；第 2 周同宿舍且 ≠ 第 1 周的人 → 3 种；第 3 周同宿舍且 ≠ 第 2 周的人 → 3 种。共 <span class="formula">8×3×3 = 72</span></div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = 72/392 = 9/49 ≈ 18.4%</span></div></div>
+</div>
+<p><b>答案 B</b>。带约束条件的分步计数：约束只影响"上一步选过的人"，每一步的可选数单独数。注意第 3 周的排除对象是<b>第 2 周的人</b>，不是第 1 周的——容易想当然。<span class="muted">出处：2025 年浙江省考（A/B/C 类同题）</span></p>
+</div>
+</details>
+
+<!-- P10 -->
+<details>
+<summary><span class="qno">P10</span><span>12 个球衣号码选 3 人，至少两人号码相邻 <span class="star">★</span><span class="star">★</span><span class="star">★</span></span><span class="chev"></span></summary>
+<div class="body">
+<p>某篮球队 12 人的球衣号码是 4 到 15 的自然数，从中任意选 3 人，则选出的人中至少有两人的球衣号码是相邻自然数的概率为：<br>A. 1/2　B. 2/5　C. 5/11　D. 24/55</p>
+<div class="body" style="border:none;padding:0">
+<div class="step"><div class="no">1</div><div>分母：12 选 3，<span class="formula">C(12,3) = 220</span></div></div>
+<div class="step"><div class="no">2</div><div>"至少两人相邻" → 对立"三人互不相邻"。<b>不相邻组合数公式</b>：从 n 个数中选 k 个互不相邻 = <span class="formula">C(n−k+1, k)</span> → C(12−3+1, 3) = C(10,3) = 120</div></div>
+<div class="step"><div class="no">3</div><div><span class="formula">P = 1 − 120/220 = 100/220 = 5/11</span></div></div>
+</div>
+<p><b>答案 C</b>。公式 C(n−k+1, k) 值得记——"至少相邻 / 至少同色 / 至少连号"类题的对立事件经常用它。但它的来历值得搞清：它不是需要死背的"公理"，而是插空法 30 秒就能现场重建的结论。</p>
+<div class="card">
+<p><b>① 为什么走对立面</b>：直接数"恰好一对相邻 / 两对相邻 / 三连号"会撞上分类重叠（{4,5,6} 既是"一对相邻"又是"两对相邻"），要动用容斥。"至少"类题的标准动作就是翻对立面：三人号码<b>互不相邻</b>。</p>
+<p><b>② 插空法推导（30 秒）</b>：12 个号码站成一排。选 3 个互不相邻 ⇔ 先让 9 个"未选"号码站好——它们把队列切成 <b>9+1 = 10 个空挡</b>（含两端）；3 个被选号码放进 3 个不同空挡（一个空挡放两个就会相邻），放法 = <span class="formula">C(10,3) = 120</span>。一般化：n 个里选 k 个互不相邻 = n−k 个未选元素产生 n−k+1 个空挡，从中选 k 个 → <b>C(n−k+1, k)</b>。</p>
+<p><b>③ 代数版验证（压缩映射）</b>：设选出的号码从小到大为 a₁&lt;a₂&lt;a₃，互不相邻 ⇔ 每两个至少差 2。令 b₁=a₁、b₂=a₂−1、b₃=a₃−2（第 i 个数减 i−1，把"必须留的空位"扣掉），则 b₁&lt;b₂&lt;b₃ 严格递增、不再带约束，且 b₃ ≤ 15−2 = 13 → b 恰好是"从 1~10 里随便选 3 个"→ C(10,3)。</p>
+<p><b>④ 小例子眼见为实</b>：从 1~6 选 3 个互不相邻，公式给 C(4,3)=4。枚举只有 {1,3,5}、{1,3,6}、{1,4,6}、{2,4,6} 四组 ✓；对应的 b 是 {1,2,3}、{1,2,4}、{1,3,4}、{2,3,4}——恰好是 C(4,3) 的全部组合，一一对应看得见。</p>
+<p><b>⑤ 使用边界</b>：方向别记反，是 n−k+1 不是 n−k−1；号码"相邻"= 差 1，题目若改成"至少差 2"约束会变。环形版本公式不同（n 个位置围一圈选 k 个互不相邻 = n/(n−k) × C(n−k, k)），行测偶考，别把直排公式套到圈上。</p>
+</div>
+<p><b>记忆钩子</b>：选 k 个不相邻 = 挤进 n−k+1 个空挡。判断要不要背的标准：能 30 秒重建的公式才配背——这个刚好合格。<b>此题错因已入 06 错题本（K 类：不知道插空法公式，2026-12-13）</b>。<span class="muted">出处：2013 年四川省考（下半年）</span></p>
+</div>
+</details>
+
+<!-- ============ PART 4 ============ -->
+<h2 id="part4">四、C 值速查表 + 错题归因口径</h2>
+
+<h3>组合数速查（本次 10 题全部用到）</h3>
+<table>
+<tr><th>组合式</th><th>值</th><th>速算过程</th><th style="width:34%">出现在</th></tr>
+<tr><td>C(5,2)</td><td>10</td><td>5×4÷2</td><td>38 题、P1、P2</td></tr>
+<tr><td>C(6,2)</td><td>15</td><td>6×5÷2</td><td>38 题</td></tr>
+<tr><td>C(11,4)</td><td>330</td><td>11×10×9×8÷24</td><td>38 题</td></tr>
+<tr><td>C(5,3)</td><td>10</td><td>=C(5,2)，对称性</td><td>P2</td></tr>
+<tr><td>C(10,2)</td><td>45</td><td>10×9÷2</td><td>P4、P7 验证</td></tr>
+<tr><td>C(8,2)</td><td>28</td><td>8×7÷2</td><td>P4</td></tr>
+<tr><td>C(12,3)</td><td>220</td><td>12×11×10÷6</td><td>P10</td></tr>
+<tr><td>C(16,3) / C(40,3)</td><td>560 / 9880</td><td>16×15×14÷6 ｜ 40×39×38÷6</td><td>P8</td></tr>
+</table>
+
+<h3>错题归因（对应 06-错题本的五类，概率题的典型错法）</h3>
+<table>
+<tr><th style="width:12%">类型</th><th>概率题里的典型表现</th><th style="width:34%">对策</th></tr>
+<tr><td><b>K</b> 知识盲区</td><td>不知道"至少"要用对立事件；不会 C(n−k+1,k) 不相邻公式</td><td>背模板 3 和 P10 的公式</td></tr>
+<tr><td><b>M</b> 方法不当</td><td>"至少"硬分三类相加；概率比问题不用"分母相消"</td><td>先写分母；比值问题消分母</td></tr>
+<tr><td><b>C</b> 粗心失误</td><td>C(8,2) 算成 8×7=56 忘除 2；约分出错</td><td>用速查表核对；约分后再乘回验算</td></tr>
+<tr><td><b>T</b> 时间不够</td><td>P4 这类复合题超 3 分钟</td><td>考场策略：概率题排在数量必做档末位，90 秒无思路即跳</td></tr>
+<tr><td><b>R</b> 审题错误</td><td>P4 把分母写成 C(20,4)；P9 第三周错排第 1 周的人</td><td>动笔前先划出"从谁的池子里选、选几个"</td></tr>
+</table>
+
+<div class="good"><b>练完之后：</b>把 P1–P10 的用时和错因记入 06-错题本，并在 05 打卡表 S4 的"下一步"里勾掉"概率"这一类。这套题覆盖了 2009–2026 年古典概型的五种问法，重复出现的就是模板 1 和模板 3——它们是性价比最高的两个。</div>
+
+<p class="src">数据来源：本地题库 tiku.db（kaogong-shuati，粉笔题库 95,627 题）；每题答案与题库一致，并经独立验算复核。题面为网友回忆版，如与官方真题有出入以官方为准。</p>
+</div>
+</body>
+</html>

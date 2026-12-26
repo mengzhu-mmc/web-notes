@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>考公学习台</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-name">考公学习台</div>
+        <div class="brand-sub">河南 · 内容驱动</div>
+      </div>
+      <nav id="nav" class="nav" aria-label="主导航"></nav>
+      <div class="side-foot">
+        <button type="button" id="exportBtn">导出状态</button>
+        <button type="button" id="importBtn">导入状态</button>
+        <input id="importFile" type="file" accept="application/json,.json" hidden>
+      </div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <strong id="viewTitle">现在做什么</strong>
+          <span id="builtAt" class="muted small"></span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" id="themeBtn">主题：跟随系统</button>
+          <button type="button" id="syncBtn">同步到文档</button>
+          <button type="button" id="searchBtn">搜索资料 <span class="kbd">Ctrl K</span></button>
+          <button type="button" id="sourceBtn">打开当前原文件</button>
+        </div>
+      </header>
+      <main id="view" class="view">
+        <noscript>请启用 JavaScript 后使用本地学习台。</noscript>
+      </main>
+    </div>
+  </div>
+
+  <div id="searchOverlay" class="overlay" hidden>
+    <div class="search-dialog" role="dialog" aria-modal="true" aria-label="搜索资料">
+      <div class="search-head">
+        <input id="searchInput" type="search" placeholder="搜索 S1、插空法、概率、申论……" autocomplete="off">
+        <button type="button" data-close-search="1">关闭</button>
+      </div>
+      <div id="searchResults" class="search-results"></div>
+    </div>
+  </div>
+
+  <div id="modalOverlay" class="overlay" hidden>
+    <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-head">
+        <h2 id="modalTitle"></h2>
+        <button type="button" data-close-modal="1">关闭</button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+    </div>
+  </div>
+
+  <div id="timerBar" class="timer-bar" hidden>
+    <span id="timerLabel"></span>
+    <strong id="timerText">00:00</strong>
+    <button type="button" id="timerToggle">暂停</button>
+    <button type="button" id="timerStop">结束</button>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
